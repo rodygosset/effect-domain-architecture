@@ -15,11 +15,15 @@
 		"src/ordering/domain/Shipment.ts": ["effect-domain/schema-class-identifiers"],
 		"src/ordering/application/Checkout.test.ts": ["vitest/expect-expect", "vitest/no-restricted-vi-methods"],
 		"src/ordering/domain/Rates.ts": ["effect-domain/no-unexported-module-destructuring"],
-		"src/ordering/domain/Lookup.ts": ["effect-domain/no-unknown-type-argument"]
+		"src/ordering/domain/Lookup.ts": ["effect-domain/no-unknown-type-argument"],
+		"src/ordering/application/Invoicing.ts": ["effect-domain/prefer-namespace-imports"],
+		"src/ordering/application/Billing.ts": ["effect-domain/prefer-namespace-imports"],
+		"src/ordering/contract/index.ts": ["effect-domain/prefer-namespace-imports"]
 	},
 	"program": {
 		"src/ordering/application/Checkout.ts": ["predicate-names"],
 		"src/ordering/application/reexport.ts": ["concept-namespace"],
+		"src/ordering/contract/index.ts": ["concept-namespace"],
 		"src/ordering/domain/OrderNotFoundError.ts": ["narrow-module"],
 		"src/ordering/application/Shipping.ts": ["codec-placement", "error-construction"],
 		"src/ordering/application/Fulfilment.ts": ["service-parameter"],

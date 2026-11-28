@@ -3,6 +3,7 @@
 	"jsPlugins": ["../index.js"],
 	"rules": {
 		"effect-domain/no-barrel-slice-import": "error",
-		"effect-domain/no-leaf-reexports": "error"
+		"effect-domain/no-leaf-reexports": "error",
+		"effect-domain/prefer-namespace-imports": "error"
 	}
 }

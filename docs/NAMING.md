@@ -35,6 +35,7 @@ const program = Effect.gen(function* () {
 - The key is the module's package path, then the class name. Oxlint's `deterministic-keys` checks it, and `service-module-shape` checks one `Context.Service` class per module, named `Service` (or `Client`), with `Shape` exported.
 - A private service in a test file may take a role name such as `ApiClient`, derive its shape from `HttpApiClient.ForApi`, and keep its layer as a static.
 - A wire client is `Client`: `PaymentsApi.Client`.
+- Lint rejects `import { Service } from "./Orders"` and `import { Service as Orders } from "./Orders"` (`prefer-namespace-imports`).
 - A context entry exports the module with `export * as Orders from "./application/Orders"`, never a bare `export *`.
 - The service's own types live in its module. Its error type names domain errors and the app's one shared `UnavailableError`, never a store. The domain-discovery skill's `effect-mapping.md` has the table of which store failure becomes which error.
 - Reach a service with `yield*` inside the function that needs it, never through a parameter typed as its `Shape`. The function's type then names the requirement, and its caller provides the service once. To run the same code on another implementation, such as a second database, provide that implementation to it (`Effect.provideService(count, SqlClient.SqlClient, python)`), rather than taking the client as an argument. A store a layer needs is yielded when the layer is built. A helper that only builds a piece of SQL takes no client: it builds the fragment with `Statement.fragment`, `Statement.literal` and `Statement.parameter`. check-program rejects a parameter typed as a service's interface (`service-parameter`):
@@ -159,6 +160,23 @@ export const defaultPageSize = 50
 A namespace never takes a JavaScript global's name, which it would hide: a map of orders is `OrderMap`, not `Map` (`no-global-namespace-names`). Effect's `Array`, `Record`, and `String` are the exception.
 
 Modules outside `domain/` that hold one concept and its operations are namespaces too, such as `presentation/*.ts`. `frontend.namespaceModules` in the config lists them. Their members don't repeat the module. A file whose one export takes its name, such as `notifyFailedPayment.ts`, is imported by name. check-program rejects a named import or re-export of a namespace file (`concept-namespace`).
+
+Never rename a member of the project's own modules as it comes in. When a name collides, or reads badly without its module, import the module as a namespace and read the member through it:
+
+```ts
+// Don't write
+import { Service as Orders, type Shape as OrdersShape } from "./Orders"
+
+// Write
+import * as Orders from "./Orders"
+
+const program = Effect.gen(function* () {
+	const orders: Orders.Shape = yield* Orders.Service
+	return yield* orders.getById(id)
+})
+```
+
+Lint's `prefer-namespace-imports` rejects `import { X as Y }` and `export { X as Y } from` when the module is the project's own: a relative path, a `#` import from `package.json`, a `paths` alias of `tsconfig.json`, or a workspace package. It also rejects `Service` or `Shape` imported by name, renamed or not. A package from `node_modules` may still be renamed, because a library such as a component kit is often read by name: `import { Menu as KitMenu } from "@acme/ui-kit"` beside the app's own `Menu`. `import { default as Order }` reads a default export, so the rule skips it.
 
 ## Files
 

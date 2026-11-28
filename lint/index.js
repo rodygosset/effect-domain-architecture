@@ -27,6 +27,7 @@ import objectParamNames from "./rules/object-param-names.js"
 import preferArrowForExpressionReturn from "./rules/prefer-arrow-for-expression-return.js"
 import preferEffectFn from "./rules/prefer-effect-fn.js"
 import preferNamedCallbacks from "./rules/prefer-named-callbacks.js"
+import preferNamespaceImports from "./rules/prefer-namespace-imports.js"
 import preferObjectMethodShorthand from "./rules/prefer-object-method-shorthand.js"
 import preferPredicateOverTypeof from "./rules/prefer-predicate-over-typeof.js"
 import schemaClassIdentifiers from "./rules/schema-class-identifiers.js"
@@ -63,6 +64,7 @@ const rules = {
 	"prefer-arrow-for-expression-return": preferArrowForExpressionReturn,
 	"prefer-effect-fn": preferEffectFn,
 	"prefer-named-callbacks": preferNamedCallbacks,
+	"prefer-namespace-imports": preferNamespaceImports,
 	"prefer-object-method-shorthand": preferObjectMethodShorthand,
 	"prefer-predicate-over-typeof": preferPredicateOverTypeof,
 	"schema-class-identifiers": schemaClassIdentifiers,
