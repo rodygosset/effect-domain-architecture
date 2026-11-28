@@ -46,7 +46,17 @@ const program = Effect.gen(function* () {
 
 ## Layers
 
-Anything that is or returns a `Layer` starts with `layer`. The default is `layer`, and variants add the difference: `layerDemo`, `layerNoDeps`. An adapter module exports its own `layer`, read as `PostgresStore.layer`. Never `Live`, `LiveLayer`, `DemoLayer`, or `postgresLayer`.
+Anything that is or returns a `Layer` starts with `layer`. A module's default layer is `layer`. Every other layer adds a camelCase suffix that says how it differs:
+
+| The suffix names                         | Example                             |
+| ---------------------------------------- | ----------------------------------- |
+| The technology behind the implementation | `layerPostgres`, `layerMemory`      |
+| The part of the context it holds         | `layerStores`, `layerHandlers`      |
+| A side effect it performs                | `layerInitialAccounts`              |
+| What it provides                         | `layerSessionCookie`, `layerClient` |
+| What it leaves out                       | `layerNoDeps`, for tests to provide |
+
+A suffix that says none of these, such as `layerWithSessions`, leaves the reader to guess. An adapter module exports its own `layer`, read as `PostgresStore.layer`. A module of layers is named for what it puts together, and so is its namespace: callers read `Orders.layer`, not `OrdersLayer.layer`. Never `Live`, `LiveLayer`, `DemoLayer`, or `postgresLayer`. Lint (`no-banned-names`) rejects a binding or namespace named `Live` or ending in `Layer`, and check-naming rejects a context module named `*Layer.ts`.
 
 ## Groups and clients
 

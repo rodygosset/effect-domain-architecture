@@ -18,7 +18,9 @@
 		"src/ordering/domain/Lookup.ts": ["effect-domain/no-unknown-type-argument"],
 		"src/ordering/application/Invoicing.ts": ["effect-domain/prefer-namespace-imports"],
 		"src/ordering/application/Billing.ts": ["effect-domain/prefer-namespace-imports"],
-		"src/ordering/contract/index.ts": ["effect-domain/prefer-namespace-imports"]
+		"src/ordering/contract/index.ts": ["effect-domain/prefer-namespace-imports"],
+		"src/ordering/index.ts": ["effect-domain/no-banned-names"],
+		"src/ordering/infrastructure/OrderingLayer.ts": ["effect-domain/no-banned-names"]
 	},
 	"program": {
 		"src/ordering/application/Checkout.ts": ["predicate-names"],
@@ -33,6 +35,6 @@
 		"src/kernel/ChangeLogEmptyError.ts": ["narrow-module"],
 		"src/ordering/application/History.ts": ["public-slice-import"]
 	},
-	"naming": ["\"basket\""],
-	"namingAccepts": ["src/kernel/index.ts"]
+	"naming": ["\"basket\"", "never OrderingLayer.layer", "\"layers\" says what kind of code"],
+	"namingAccepts": ["src/kernel/index.ts", "src/ordering/infrastructure/Ordering.ts"]
 }

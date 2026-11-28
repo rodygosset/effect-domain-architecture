@@ -1,9 +1,9 @@
 /**
  * Fail on file and script names that docs/NAMING.md rules out: kebab-case or snake_case files and folders, component
- * files that are not PascalCase, `index.ts` files that are not entries, vague or repeated module names, words the
- * glossary retires as whole words, tests with no module of their name beside them, hook folders outside the shared hooks
- * folder, component files not named for their export, and command-line scripts whose package script name does not match
- * the file. `architecture.config.ts` says where the code lives.
+ * files that are not PascalCase, `index.ts` files that are not entries, vague or repeated module names, context modules
+ * named `*Layer` or `*Live`, words the glossary retires as whole words, tests with no module of their name beside them,
+ * hook folders outside the shared hooks folder, component files not named for their export, and command-line scripts
+ * whose package script name does not match the file. `architecture.config.ts` says where the code lives.
  */
 import { NodeRuntime, NodeServices } from "@effect/platform-node"
 import { Effect, FileSystem, Path, Schema } from "effect"
@@ -48,6 +48,8 @@ const vagueNames = new Set([
 	"api",
 	"matching",
 	"seo",
+	"layer",
+	"layers",
 ])
 /** File names every machine, slice, or context repeats on purpose. */
 const roleNames = new Set([
@@ -170,6 +172,10 @@ const program = Effect.gen(function* () {
 		if (vagueNames.has(name.toLowerCase()))
 			problems.push(
 				`${file}: "${name}" says what kind of code this is, not what it holds. Name it for its main export.`
+			)
+		if (/(Layer|Live)$/.test(name) && layout.contexts.some((folder) => file.startsWith(`${folder}/`)))
+			problems.push(
+				`${file}: a module of layers is named for what it puts together, so callers read Orders.layer, never ${name}.layer.`
 			)
 	}
 
