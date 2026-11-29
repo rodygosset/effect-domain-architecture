@@ -147,7 +147,7 @@ String union members are PascalCase, like tags: `"NotReady"`, `"Shipped"`. Strin
 
 Spell names out, in every word: `definition`, not `def`; `message`, not `msg`. Name a callback parameter for what it holds: `(line) =>`, `(event) =>`, `(left, right) =>` in a sort. Lint's `id-length`, `denied-names`, and `spelled-out-words` reject short words alone or inside a name. `naming.spelledOut` in `architecture.config.ts` adds a project's own, such as `lat` for latitude. Wire spellings pass: object keys, reads such as `bounds.lat`, and snake_case names.
 
-`h` stays for a view builder such as FoldKit's, and `x`, `y`, `z` for coordinates.
+`h` stays for a view builder, the name Effect UI gives it, and `x`, `y`, `z` for coordinates.
 
 An object parameter is `options` for an optional settings object with a default, and `args` everywhere else. A parameter named for its data keeps its name: `order`, `page` (`object-param-names`). A UI framework's components take `props`, which the `propsFunctions` option allows.
 
@@ -194,7 +194,7 @@ A file's name tells a reader what is inside before they open it. Finish the sent
 
 ### Case
 
-Name files and folders in PascalCase or camelCase, never kebab-case or snake_case. A file with one class, schema, or service is PascalCase (`Order.ts`). A module of functions is camelCase (`pageCount.ts`). A FoldKit app names every file and folder in camelCase, as FoldKit does, whatever it holds: `route.ts`, `workOrderRow.ts`, `recordKind.ts`. Files `naming.exempt` lists keep the case their tool gives them.
+Name files and folders in PascalCase or camelCase, never kebab-case or snake_case. A file with one class, schema, or service is PascalCase (`Order.ts`). A module of functions is camelCase (`pageCount.ts`). An Effect UI component's file takes the component's name, `CheckoutForm.ts`, and its folders are camelCase, as Effect UI lays out an app: `orders/components/CheckoutForm.ts`. Files `naming.exempt` lists keep the case their tool gives them.
 
 ### Name a file for its main export
 
@@ -228,7 +228,7 @@ Name a module of related functions for what they produce or do, never for a bare
 
 ### Give each module in a package its own name
 
-Two modules in one package never share a name, so a search for `pagination.ts` finds one file. Ports and their adapters repeat on purpose (below), and so do the role files of a FoldKit program: `model.ts`, `message.ts`, `update.ts`, `view.ts`, `command.ts` or `commands.ts`, `query.ts` for the Queries of `foldkit/experimental`, `mutation.ts` for the saves a program sends, `form.ts` for its form, `program.ts` for the code that wires a program to its runtime, and `subscription.ts` or `subscriptions.ts`. Each frontend slice repeats its `client.ts`, `atoms.ts` and `runtime.ts`.
+Two modules in one package never share a name, so a search for `pagination.ts` finds one file. Ports and their adapters repeat on purpose (below), and so do the role files of a frontend program split by role: `model.ts`, `message.ts`, `update.ts`, `view.ts`, `command.ts` or `commands.ts`, `query.ts` for its queries, `mutation.ts` for the saves it sends, `form.ts` for its form, `program.ts` for the code that wires it to its runtime, and `subscription.ts` or `subscriptions.ts`. Each frontend slice repeats its `client.ts`, `atoms.ts` and `runtime.ts`.
 
 ### Add the kind when the noun alone misleads
 

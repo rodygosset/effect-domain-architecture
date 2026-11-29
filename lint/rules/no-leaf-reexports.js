@@ -16,8 +16,8 @@ const isReexportOnly = (program) =>
 	)
 
 /**
- * A machine folder holds `model.ts`, `message.ts` and `update.ts`. Its `index.ts` is the machine's namespace, as in
- * FoldKit's project organization, so code reads `AddLine.Model` and `AddLine.update` from one import.
+ * A machine folder holds `model.ts`, `message.ts` and `update.ts`. Its `index.ts` is the machine's namespace, so code
+ * reads `AddLine.Model` and `AddLine.update` from one import.
  */
 const isMachineIndex = (filename) =>
 	/(^|\/)index\.tsx?$/.test(filename) &&

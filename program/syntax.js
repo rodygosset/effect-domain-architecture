@@ -17,7 +17,7 @@ export const isBooleanType = (type) =>
 	(type.isUnion() && type.types.every((member) => (member.flags & ts.TypeFlags.BooleanLike) !== 0))
 /**
  * A domain concept module: one concept and its operations, read through a namespace such as `Order.make`. A domain
- * folder's index, as a FoldKit app keeps, only re-exports the concepts and is none itself.
+ * folder's index, as a frontend app may keep, only re-exports the concepts and is none itself.
  */
 export const isConceptModule = (file) => !isTest(file) && /\/domain\/(?!index\.ts$)[^/]+\.ts$/.test(slash(file))
 export const literal = (node) =>

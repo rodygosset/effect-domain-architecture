@@ -57,8 +57,8 @@ export function compileLayout(root, options) {
 		isRuntimeModule,
 		predicateName: new RegExp(`^(${config.predicatePrefixes.join("|")})[A-Z0-9]`),
 		/**
-		 * The slice that owns a file: a context or the shared kernel with an entry, a page, the deepest folder of a FoldKit
-		 * app that has an index.ts, or the shallowest PascalCase folder under the frontend root that has an index.ts. A file
+		 * The slice that owns a file: a context or the shared kernel with an entry, a page, the deepest folder of the
+		 * frontend app that has an index.ts, or the shallowest PascalCase folder under the frontend root that has an index.ts. A file
 		 * at a context root without an index belongs to no slice.
 		 */
 		sliceOf: on((file) => {
@@ -89,7 +89,7 @@ export function compileLayout(root, options) {
 			}
 			return undefined
 		}),
-		/** A root file of a FoldKit app, such as main.ts. It puts the app together, so it may import any module of it. */
+		/** A root file of the frontend app, such as main.ts. It puts the app together, so it may import any module of it. */
 		isAppRoot: on((file) => config.frontend.app !== undefined && path.posix.dirname(file) === config.frontend.app),
 		/** A slice's entry files. */
 		isEntryOf: (slice, file) => config.entryFiles.some((entry) => relative(file) === `${slice}/${entry}`),

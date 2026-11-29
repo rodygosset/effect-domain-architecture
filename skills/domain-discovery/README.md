@@ -36,7 +36,7 @@ The plan's last step keeps `domain-model.json` and updates it to match the code.
 ## Supports
 
 - Effect v4 only, using its own modules: `Schema`, `Context.Service`, `Layer`, `effect/rpc`, `effect/http-api`, `effect/reactivity`. Storage is whatever the project uses.
-- Frontends built with Foldkit, or with TanStack Start and Effect Atom.
+- Frontends built with Effect UI, or with TanStack Start and Effect Atom.
 - Frontends that reach the server over RPC or HttpApi, or that keep data on the device.
 
 ## Requirements

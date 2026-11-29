@@ -1,6 +1,6 @@
 ---
 name: domain-discovery
-description: Models the business domain of an Effect v4 TypeScript codebase, existing or new. For an existing codebase it reads the code first, then interviews the user in plain language. For a new one it interviews the user from a blank page. It writes domain-model.json and Markdown domain docs with the glossary, bounded contexts, aggregates, commands, events, policies and a step-by-step refactoring or build plan in Effect v4 constructs, including moving a Foldkit or TanStack Start frontend onto browser-safe contracts over RPC, HttpApi or local-first storage. Another agent can apply the plan without asking questions. Use when the user wants to find or design the domain model or ubiquitous language of an Effect codebase, or to plan a domain-driven design refactor or build.
+description: Models the business domain of an Effect v4 TypeScript codebase, existing or new. For an existing codebase it reads the code first, then interviews the user in plain language. For a new one it interviews the user from a blank page. It writes domain-model.json and Markdown domain docs with the glossary, bounded contexts, aggregates, commands, events, policies and a step-by-step refactoring or build plan in Effect v4 constructs, including moving an Effect UI or TanStack Start frontend onto browser-safe contracts over RPC, HttpApi or local-first storage. Another agent can apply the plan without asking questions. Use when the user wants to find or design the domain model or ubiquitous language of an Effect codebase, or to plan a domain-driven design refactor or build.
 ---
 
 # Domain discovery
@@ -26,7 +26,7 @@ Steps marked "refactor only" are skipped in greenfield mode.
 - Use the user's words. Never offer a term the user has not said.
 - Treat the code as evidence of what the system does. Treat the user as the authority on what it means. Record each disagreement as a tension, whether between the code and the user or between two things the user said.
 - Ask one question per message, as multiple choice: up to 4 likely answers, the most likely first and marked "(recommended)". Use the harness's questionnaire tool when it has one, such as `AskUserQuestion` in Claude Code. Without one, write the options as a numbered list. The user can always answer in their own words.
-- Map every planned change to an Effect v4 construct from [references/effect-mapping.md](references/effect-mapping.md). For a Foldkit or TanStack Start frontend, also follow [references/frontend.md](references/frontend.md).
+- Map every planned change to an Effect v4 construct from [references/effect-mapping.md](references/effect-mapping.md). For an Effect UI or TanStack Start frontend, also follow [references/frontend.md](references/frontend.md).
 
 ## Writing
 

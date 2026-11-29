@@ -8,7 +8,7 @@ Read this file when `repo.frontend.kind` is not `none`.
 
 - Transports
 - Rules for every frontend
-- Foldkit
+- Effect UI
 - TanStack Start with Effect Atom
 - Other frontends
 - Frontend steps
@@ -38,62 +38,71 @@ In every case, the frontend code that triggers a command or reads a query depend
 - Show a domain error by matching on its `_tag`. Never parse error messages.
 - Screen state stays in the frontend: open dialogs, form drafts, loading flags. It never enters the domain model.
 
-## Foldkit
+## Effect UI
 
-Foldkit uses The Elm Architecture. Keep its terms apart from the domain terms:
+Effect UI builds each component from Schemas and pure `init`, `update` and `view` functions. The runtime runs its side effects, which are Commands and Subscriptions, and loads its data through queries. Keep its terms apart from the domain terms:
 
-| Foldkit                                           | Domain                                                   | Relationship                                                            |
-| ------------------------------------------------- | -------------------------------------------------------- | ----------------------------------------------------------------------- |
-| Message `ClickedPlaceOrder`                       | none                                                     | a fact about the screen                                                 |
-| Command `PlaceOrder`                              | command `PlaceOrder`                                     | the Foldkit Command sends the domain command through the client service |
-| Message `SucceededPlaceOrder`, `FailedPlaceOrder` | the command's result, or error `OrderAlreadyPlacedError` | the screen learns the result                                            |
-| Model                                             | aggregate                                                | the Model holds what the screen shows, not the business state           |
-| Subscription                                      | a stream, such as a streaming query                      | each new value arrives as a Message                                     |
+| Effect UI                                         | Domain                                                   | Relationship                                                                           |
+| ------------------------------------------------- | -------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| Message `ClickedPlaceOrder`                       | none                                                     | a fact about the screen                                                                |
+| `Command.Service` `PlaceOrder`                    | command `PlaceOrder`                                     | the Effect UI Command sends the domain command through the client service              |
+| Message `SucceededPlaceOrder`, `FailedPlaceOrder` | the command's result, or error `OrderAlreadyPlacedError` | the screen learns the result                                                           |
+| `Query.Service` `GetOrder`                        | query `GetOrder`                                         | the component lists it in `queries`, and the runtime keeps its result beside the Model |
+| Model                                             | aggregate                                                | the Model holds what the user did, never a copy of fetched data or business state      |
+| Subscription, or a `Query.StreamService`          | a stream, such as a streaming query                      | each new value arrives as a message, or replaces the query's result                    |
 
-Target layout:
+Target layout, following Effect UI's own guide to organizing an app:
 
 ```
 <frontend>/src/
-  entry.ts                    Runtime.makeApplication({ ..., resources: Clients.layer })
-  Clients.ts                  one client service per context, merged into its layer
+  entry.ts                    BrowserHost.mount(App, ...), with platform Layers such as the HTTP client only
+  App.ts                      the root component
+  routes.ts                   the app's routes
+  domain/                     Schemas the screens share, built from contract schemas
+  queries/
+    GetOrder.ts               one Query.Service per domain query, calling the client service
   <context>/
-    <screen>/
-      model.ts                Schema Model built from contract schemas
-      message.ts              facts about the screen, Succeeded* and Failed* results
-      command.ts              Command.define per call to the client service
-      update.ts, view.ts, subscription.ts
+    services/OrderingClient.ts    the context's client service and its layers
+    components/CheckoutForm.ts    a component, with the Command.Service it runs
+  pages/                      one component per route, in folders that mirror the URL
 ```
 
-The client service in `Clients.ts` depends on the transport:
+A component provides the layers of its Commands and queries itself, with `Component.provide`. The entry module provides only platform layers, never a client service.
 
-| Transport  | Client service                                                                                                            |
-| ---------- | ------------------------------------------------------------------------------------------------------------------------- |
-| `rpc`      | `Context.Service` over `RpcClient.make(OrderingRpcs)`, with `RpcClient.layerProtocolHttp`                                 |
-| `http-api` | `Context.Service` over `HttpApiClient.make(api)`, with `FetchHttpClient.layer`                                            |
-| `local`    | none: Commands yield the context's services, such as `Orders.Service`, and `Clients.layer` is the layer from `browser.ts` |
-| `other`    | `Context.Service` whose methods wrap the existing calls                                                                   |
+The client service in `OrderingClient.ts` depends on the transport:
 
-A Foldkit Command, here with transport `rpc`. With another transport, only the line that calls the client changes.
+| Transport  | Client service                                                                                                                            |
+| ---------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `rpc`      | `Context.Service` over `RpcClient.make(OrderingRpcs)`, with `RpcClient.layerProtocolHttp`                                                 |
+| `http-api` | `Context.Service` over `HttpApiClient.make(api)`, with `FetchHttpClient.layer`                                                            |
+| `local`    | none: Commands and queries yield the context's services, such as `Orders.Service`, and the component provides the layer from `browser.ts` |
+| `other`    | `Context.Service` whose methods wrap the existing calls                                                                                   |
+
+An Effect UI Command, here with transport `rpc`. Its body returns a message of the component that runs it, for the success and for each failure. With another transport, only the line that calls the client changes.
 
 ```ts
-export const PlaceOrder = Command.define("PlaceOrder", {
+export class PlaceOrder extends Command.Service<PlaceOrder>()("ordering/PlaceOrder", {
 	args: { id: Order.Id },
-	messages: [Message.SucceededPlaceOrder, Message.FailedPlaceOrder],
-	execute: ({ id }) =>
+	success: CheckoutFormMessage,
+	invalidates: () => [OrdersTag],
+}) {
+	static readonly layer = this.toLayer(
 		Effect.gen(function* () {
 			const client = yield* OrderingClient
-			yield* client.PlaceOrder(new PlaceOrderCommand({ id }))
-			return Message.SucceededPlaceOrder({ id })
-		}).pipe(
-			Effect.catchTag("OrderAlreadyPlacedError", () =>
-				Effect.succeed(Message.FailedPlaceOrder({ reason: "AlreadyPlaced" }))
-			),
-			Effect.catch(() => Effect.succeed(Message.FailedPlaceOrder({ reason: "Unavailable" })))
-		),
-})
+			return ({ id }) =>
+				client.PlaceOrder(new PlaceOrderCommand({ id })).pipe(
+					Effect.as(CheckoutFormMessage.SucceededPlaceOrder({ id })),
+					Effect.catchTag("OrderAlreadyPlacedError", () =>
+						Effect.succeed(CheckoutFormMessage.FailedPlaceOrder({ reason: "AlreadyPlaced" }))
+					),
+					Effect.catch(() => Effect.succeed(CheckoutFormMessage.FailedPlaceOrder({ reason: "Unavailable" })))
+				)
+		})
+	)
+}
 ```
 
-Import the contract's `PlaceOrder` as `PlaceOrderCommand` so it does not clash with the Foldkit Command name. Use `AsyncData` from `foldkit` for loaded query results in the Model. A Subscription turns a stream into Messages, such as a streaming `Rpc` or an HTTP event stream.
+Import the contract's `PlaceOrder` as `PlaceOrderCommand` so it does not clash with the Effect UI Command name. The Command lives in the file of the component that runs it. `invalidates` names the query tags a run makes stale, so the queries that show orders load again. Load query results through a `Query.Service` listed in the component's `queries`, never into the Model. A Subscription turns a stream into messages while it is listed. When the server pushes changes, such as a streaming `Rpc` or an HTTP event stream, define the query with `Query.StreamService` instead.
 
 ## TanStack Start with Effect Atom
 
@@ -154,8 +163,8 @@ Add these steps after the contracts exist. Each step names the command and query
 In greenfield mode there is nothing to move. Build each screen on its client service from the start, using steps 1 and 5 only.
 
 1. Add one client service per context for the transport. With transport `local`, add `browser.ts` and the browser repositories instead.
-2. Move the screens of one context at a time onto its client service. For Foldkit, replace each direct call in a Command. For TanStack Start, replace each loader call or `fetch` with a query or mutation atom.
+2. Move the screens of one context at a time onto its client service. For Effect UI, replace each direct call with a Command or a query. For TanStack Start, replace each loader call or `fetch` with a query or mutation atom.
 3. Move each business rule found in frontend code into its aggregate or value object. Keep a browser copy only as a shared `Schema.check`, and only when the domain does not already run in the browser.
-4. Replace polling with a Subscription (Foldkit) or a stream atom (TanStack Start), when the model has an event the screen waits for.
+4. Replace polling with a `Query.StreamService` or a Subscription (Effect UI), or a stream atom (TanStack Start), when the model has an event the screen waits for.
 5. Move frontend files into the `<context>/` folders and add the import lint rule.
 6. Delete the old endpoints and client code that nothing calls.

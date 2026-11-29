@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Enforce an 80-column limit on commit message lines, mirroring Foldkit.
+# Enforce an 80-column limit on commit message lines.
 # Usage: check-commit-message-line-length.sh [commit-msg-file]
 set -euo pipefail
 max_length=80

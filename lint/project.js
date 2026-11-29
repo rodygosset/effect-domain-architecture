@@ -9,7 +9,7 @@ const vendored = globMatcher(project.vendored ?? [])
 /** Code the project doesn't own, such as generated files and registry components. No rule of this plugin reads it. */
 export const isVendored = (file) => vendored(file)
 
-/** The files other code imports a context, the shared kernel, a page or a FoldKit app's folder through. */
+/** The files other code imports a context, the shared kernel, a page or a folder of the frontend app through. */
 export const entryGlobs = () => [
 	...[...(project.contexts ?? []), ...(project.sharedKernel === undefined ? [] : [project.sharedKernel])].flatMap(
 		(folder) => (project.entryFiles ?? ["index.ts"]).map((entry) => `${folder}/${entry}`)

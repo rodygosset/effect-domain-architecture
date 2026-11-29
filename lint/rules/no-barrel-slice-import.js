@@ -24,8 +24,8 @@ const isInside = (folder, file) => {
 }
 
 /**
- * A folder of a FoldKit app, whose index is the folder's namespace, as in FoldKit's project organization. Code imports
- * it like a slice entry, so long as the folder doesn't hold the importing file, which would make an import cycle.
+ * A folder of the frontend app (`frontend.app`), whose index is the folder's namespace. Code imports it like a slice
+ * entry, so long as the folder doesn't hold the importing file, which would make an import cycle.
  */
 function isAppBarrel(cwd, filename, targetDirectory) {
 	if (project.frontend?.app === undefined) return false

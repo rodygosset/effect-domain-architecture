@@ -88,7 +88,7 @@ if (typeof contextRoot !== "string" || !contextRoot.includes("<context>")) {
 if (typeof model.repo.storage !== "string" || model.repo.storage.length === 0) {
 	fail("repo.storage", `name the storage package, or "none"`)
 }
-const frontendKinds = ["none", "foldkit", "tanstack-start-atom", "other"]
+const frontendKinds = ["none", "effect-ui", "tanstack-start-atom", "other"]
 const frontend = model.repo.frontend
 if (!frontend || !frontendKinds.includes(frontend.kind)) {
 	fail("repo.frontend", `"kind" must be one of ${frontendKinds.join(", ")}`)

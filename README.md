@@ -51,7 +51,7 @@ export * as Order from "./domain/Order"
 | `infrastructure/` | Database, search, and HTTP clients.                                               |
 | `contract/`       | Ids, schemas, errors, and HTTP API groups that other code and the browser import. |
 
-Browser workflows live in their own folders. One workflow imports another only through that folder's `index.ts`. Frontend state management is left to the UI framework, though a library that integrates natively with Effect is recommended, such as FoldKit, a UI framework, or Effect Atom, a state management library.
+Browser workflows live in their own folders. One workflow imports another only through that folder's `index.ts`. Frontend state management is left to the UI framework, though a library built on Effect is recommended, such as Effect UI (`@effect/ui`), a UI framework, or Effect Atom, a state management library.
 
 `effect-domain install` copies this repo's guides into the app at `docs/architecture/`, except `WRITING.md` and `TESTING.md`, which go to `docs/`. The agent reads `docs/architecture/CONTEXTS.md` and `docs/architecture/NAMING.md` there. In this repo, before that copy, those guides are [docs/CONTEXTS.md](docs/CONTEXTS.md) and [docs/NAMING.md](docs/NAMING.md).
 
@@ -136,8 +136,6 @@ Then add these three presets to the extends array of .oxlintrc.json. Create that
 "./node_modules/effect-domain-architecture/lint/presets/core.json"
 "./node_modules/effect-domain-architecture/lint/presets/contexts.json"
 "./node_modules/effect-domain-architecture/lint/presets/style.json"
-
-If the app uses FoldKit, also add "./node_modules/effect-domain-architecture/lint/overrides/foldkit.json", so FoldKit and this package do not both report the same line.
 
 Do not copy paths from architecture.config.ts into .oxlintrc.json. The lint plugin reads architecture.config.ts itself.
 
