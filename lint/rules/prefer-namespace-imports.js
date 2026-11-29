@@ -1,4 +1,4 @@
-import { viewModuleAt } from "../project.js"
+import { viewModuleAt, viewReexportsAt } from "../project.js"
 import { resolverFor } from "../resolve.js"
 
 /** Names a service module exports, which say nothing once they leave it: `Orders.Service`, never `Service`. */
@@ -33,7 +33,7 @@ const rule = {
 		type: "suggestion",
 		docs: {
 			description:
-				"Read another module of the project through a namespace. Renaming a member of it as it comes in (`import { NotFoundError as OrderNotFoundError } from './Order'`) invents a second name for it, and `Service` or `Shape` imported by name loses the module that says which service it is. Packages from node_modules may still be renamed. A view module of an Effect UI frontend is imported by name instead, which `view-module-named-imports` checks.",
+				"Read another module of the project through a namespace. Renaming a member of it as it comes in (`import { NotFoundError as OrderNotFoundError } from './Order'`) invents a second name for it, and `Service` or `Shape` imported by name loses the module that says which service it is. Packages from node_modules may still be renamed. A view module of an Effect UI frontend, and what a barrel re-exports from one, is imported by name instead, which `view-module-named-imports` checks.",
 		},
 		schema: [],
 	},
@@ -45,8 +45,14 @@ const rule = {
 			const target = resolve(source, context.filename)
 			return target?.isProjectModule === true && viewModuleAt(target.file) !== undefined
 		}
+		/** The names a barrel re-exports from view modules, which are imported by name and without an alias instead. */
+		function viewNamesOf(source) {
+			const target = resolve(source, context.filename)
+			return target?.isProjectModule === true ? viewReexportsAt(target.file, resolve)?.names : undefined
+		}
 		function check(node, source, specifiers, keyword) {
 			if (typeof source !== "string" || !isProjectModule(source, context.filename) || isViewModule(source)) return
+			const viewNames = viewNamesOf(source)
 			const namespace = namespaceOf(source)
 			const fix =
 				keyword === "import"
@@ -56,7 +62,7 @@ const rule = {
 				const outer = keyword === "import" ? specifier.local : specifier.exported
 				const inner = keyword === "import" ? specifier.imported : specifier.local
 				const member = nameOf(inner)
-				if (member === "default") continue
+				if (member === "default" || viewNames?.has(member) === true) continue
 				if (nameOf(outer) !== member)
 					context.report({
 						node: specifier,

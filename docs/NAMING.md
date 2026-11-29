@@ -212,6 +212,8 @@ export * from "./orderRow"
 export { InvoiceCard, InvoiceCardHeader } from "./invoiceCard"
 ```
 
+Code that imports through the barrel imports by name too. `import { OrderRow } from "#app/view"` is right, and `import * as View from "#app/view"` is not, because the barrel's view functions already carry their modules' names.
+
 ### What lint checks in view code
 
 These rules run only when the project's frontend is Effect UI. That is when a `package.json` of the project or of its frontend depends on `@effect/ui`, or when `frontend.framework` in `architecture.config.ts` is `"effect-ui"`. A view module is a file under `frontend.app`, `frontend.root` or `frontend.pages`, or any file of the project when the config sets none of them.
@@ -220,9 +222,9 @@ These rules run only when the project's frontend is Effect UI. That is when a `p
 | --------------------------- | --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `view-function-names`       | `style.json`    | A view function whose name starts in lowercase. It checks function declarations, functions bound to a `const`, and function members of an object a module-level `const` holds. Its message gives the module's name for a view module's exported functions. |
 | `view-module-names`         | `style.json`    | An exported view function of a view module that doesn't start with the module's name, and any other export whose name doesn't hold the module's words.                                                                                                     |
-| `view-module-named-imports` | `contexts.json` | `import * as` or `export * as` of a view module, and an export of one renamed as it is imported or re-exported.                                                                                                                                            |
+| `view-module-named-imports` | `contexts.json` | `import * as` or `export * as` of a view module, `import * as` of a barrel that re-exports one, and an export of a view module renamed as it is imported or re-exported, directly or through a barrel.                                                     |
 
-The `init`, `update` and `view` members of the object passed to a component's `make`, and callbacks passed as arguments, keep their names. For a view module, `prefer-namespace-imports` reports nothing, `no-leaf-reexports` accepts a bare `export *` in an entry, and check-program doesn't read it as a namespace, even when `frontend.namespaceModules` lists it or it sits in a `presentation/` folder.
+The `init`, `update` and `view` members of the object passed to a component's `make`, and callbacks passed as arguments, keep their names. For a view module, and for what a barrel re-exports from one, `prefer-namespace-imports` reports nothing, `no-leaf-reexports` accepts a bare `export *` in an entry, and check-program doesn't read it as a namespace, even when `frontend.namespaceModules` lists it or it sits in a `presentation/` folder.
 
 ## Namespaces
 

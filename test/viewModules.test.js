@@ -109,6 +109,8 @@ export * as CardModule from "./card" // [on]
 export { Card as Panel } from "./card" // [on] [off]
 `,
 	"src/order/index.ts": `export * from "./total" // [on] [off]\n`,
+	// A barrel that re-exports another barrel's view functions by name.
+	"src/shared/index.ts": `export { Button, Card as SharedCard } from "../view" // [on] [off]\n`,
 	"src/order/total.ts": `export const formatTotal = (total: number) => total.toFixed(2)\n`,
 	"src/page/home.ts": `import { Button, ButtonLink as Link } from "../view/button" // [on] [off]
 import * as Card from "../view/card" // [on]
@@ -117,17 +119,26 @@ import { tones as allTones } from "../view/tone" // [on] [off]
 import { Card as CardView } from "../view" // [on] [off]
 import { ButtonLink } from "../view"
 import { Card as CardPart } from "#view/card" // [on] [off]
+import * as Views from "../view" // [on]
+import { Tone as Tones } from "../view" // [on] [off]
+import * as Order from "../order"
+import * as Shared from "../shared" // [on]
+import { SharedCard as SharedPart } from "../shared" // [on] [off]
 
-export const parts = [Button, Link, Card, allTones, CardView, ButtonLink, CardPart]
+export const parts = [Button, Link, Card, allTones, CardView, ButtonLink, CardPart, Views, Tones, Order, Shared]
+export const sharedParts = [SharedPart]
 export type Parts = Buttons.Button
 `,
 }
 const packageImports = { "#view/*": "./src/view/*.ts" }
 const importRules = ["view-module-named-imports", "prefer-namespace-imports", "no-leaf-reexports"]
-/** Which rule reports each marked line: a view module is the new rule's, any other module the older rules'. */
+/**
+ * Which rule reports each marked line. A view module, and a barrel's view functions, are the new rule's. Any other
+ * module is the older rules'.
+ */
 const ruleOf = (line, effectUi) => {
 	if (line.includes("export * from")) return "no-leaf-reexports"
-	if (effectUi && !line.includes("tone") && !line.includes('"../view"')) return "view-module-named-imports"
+	if (effectUi && !/tone/i.test(line)) return "view-module-named-imports"
 	return "prefer-namespace-imports"
 }
 const expected = (marker, effectUi) =>

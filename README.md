@@ -163,7 +163,7 @@ When the app's frontend is built with Effect UI (`@effect/ui`), the presets also
 
 - `view-function-names`, in `style.json`, rejects a view function named in lowercase, as Effect UI's guide asks.
 - `view-module-names`, in `style.json`, rejects an export of a view module whose name doesn't carry the module's name. `button.ts` exports `Button`, `ButtonLink` and `ButtonProps`, never `Link` or `Props`.
-- `view-module-named-imports`, in `contexts.json`, rejects `import * as Button from "./button"` and `export * as Button from "./button"` of a view module, and a renamed import of one of its exports. Write `import { Button, ButtonLink } from "./button"`.
+- `view-module-named-imports`, in `contexts.json`, rejects `import * as Button from "./button"` and `export * as Button from "./button"` of a view module, `import * as` of a barrel that re-exports one, and a renamed import of a view module's export, directly or through a barrel. Write `import { Button, ButtonLink } from "./button"`.
 
 [docs/NAMING.md](docs/NAMING.md#view-functions) says which names to give and how to import them. In any other project these rules report nothing, so no project turns them off by hand.
 
