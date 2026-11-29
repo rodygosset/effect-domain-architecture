@@ -101,6 +101,9 @@ const inContext = (key, id) => list(key).filter((element) => contextOf(element) 
 const mermaidId = (id) => id.replace(/^ctx\./, "")
 const frontend = model.repo?.frontend ?? { kind: "none" }
 const transport = frontend.kind === "none" ? "none" : frontend.transport
+/** How architecture.md names each `repo.frontend.kind`, in a sentence such as "The Effect UI frontend". */
+const frontendNames = { "effect-ui": "Effect UI", "tanstack-start-atom": "TanStack Start" }
+const frontendName = frontendNames[frontend.kind] ? `The ${frontendNames[frontend.kind]} frontend` : "The frontend"
 const doc = (...parts) =>
 	parts
 		.filter((part) => part !== undefined)
@@ -589,7 +592,7 @@ files.set(
 					"",
 					transport === "other"
 						? `The frontend in \`${frontend.path}\` has its own client for the API. Screen state stays in the frontend.`
-						: `The ${frontend.kind} frontend in \`${frontend.path}\` reaches the domain through \`${transport}\`. Its files are grouped by context. Screen state stays in the frontend.`
+						: `${frontendName} in \`${frontend.path}\` reaches the domain through \`${transport}\`. Its files are grouped by context. Screen state stays in the frontend.`
 				),
 		"",
 		...(storesEvents ? eventRecipes : stateRecipes),
