@@ -243,9 +243,76 @@ try {
 	)
 	assert.equal(unknownError.status, 1, "A rule whose error the model doesn't have fails")
 	assert.match(unknownError.output, /"error" points to unknown id "err\.paidTwice"/)
+
+	/** The one-file plan of a refactor, with `extra` steps between building the order and updating the model. */
+	const withSteps = (extra) => {
+		const [step, last] = withPlan(["src/ordering/domain/Order.ts"]).plan.steps
+		return {
+			...withPlan([]),
+			repo: { ...model.repo, mode: "refactor" },
+			plan: { steps: [step, ...extra, last] },
+		}
+	}
+	const editThenMove = withSteps([
+		{
+			id: "step.edit",
+			title: "Edit the old file",
+			edit: [{ path: "src/legacy/orders.ts", change: "Call Order.place." }],
+			verify: ["bun run check"],
+		},
+		{
+			id: "step.move",
+			title: "Move the old file",
+			move: [{ from: "src/legacy/orders.ts", to: "src/ordering/orders.ts" }],
+			verify: ["bun run check"],
+		},
+	])
+	const writeFile = (relative) => {
+		fs.mkdirSync(path.dirname(path.join(folder, relative)), { recursive: true })
+		fs.writeFileSync(path.join(folder, relative), "")
+	}
+	writeFile("src/legacy/orders.ts")
+	const before = check(editThenMove)
+	assert.equal(before.status, 0, `A plan that edits then moves a file on disk passes\n${before.output}`)
+	fs.rmSync(path.join(folder, "src/legacy"), { recursive: true })
+	writeFile("src/ordering/orders.ts")
+	const after = check(editThenMove)
+	assert.equal(after.status, 0, `The same plan passes once applied, with the file at its new path\n${after.output}`)
+
+	const ghost = check(
+		withSteps([
+			{
+				id: "step.move",
+				title: "Move a file that isn't there",
+				move: [{ from: "src/legacy/ghost.ts", to: "src/ordering/ghost.ts" }],
+				verify: ["bun run check"],
+			},
+		])
+	)
+	assert.equal(ghost.status, 1, "A move from a file that never existed fails")
+	assert.ok(ghost.output.includes("move source not found: src/legacy/ghost.ts"), ghost.output)
+
+	const editAfterMove = check(
+		withSteps([
+			{
+				id: "step.move",
+				title: "Move the old file",
+				move: [{ from: "src/legacy/orders.ts", to: "src/ordering/orders.ts" }],
+				verify: ["bun run check"],
+			},
+			{
+				id: "step.edit",
+				title: "Edit the old path",
+				edit: [{ path: "src/legacy/orders.ts", change: "Call Order.place." }],
+				verify: ["bun run check"],
+			},
+		])
+	)
+	assert.equal(editAfterMove.status, 1, "An edit of a path an earlier step moved away fails")
+	assert.ok(editAfterMove.output.includes("edited file not found: src/legacy/orders.ts"), editAfterMove.output)
 } finally {
 	fs.rmSync(folder, { recursive: true, force: true })
 }
 process.stdout.write(
-	"check-model passed: one file per concept, no file for an id or an error alone, error names end with Error, a shared kernel serves two contexts or more, an event needs a reader, and a rule names an error of the model or none, when the aggregate computes it.\n"
+	"check-model passed: one file per concept, no file for an id or an error alone, error names end with Error, a shared kernel serves two contexts or more, an event needs a reader, a rule names an error of the model or none, when the aggregate computes it, and the plan's moves and edits name files that exist at their step, before and after the plan is applied.\n"
 )

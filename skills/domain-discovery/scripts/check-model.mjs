@@ -321,7 +321,27 @@ const narrowFiles = new Map([
 	...model.errors.map((element) => [element.name, `error ${element.name}`]),
 ])
 const planned = new Set()
-const touched = new Set()
+/**
+ * Replays the plan's file changes to check that each move, edit and delete names a file that exists at that point.
+ * The plan may already be applied, so the files the plan started from are worked out first: walk the steps backwards
+ * from the files on disk now. A move whose target exists afterwards had its source before it, a created file didn't
+ * exist before its step, and a deleted file did. A path no step changes is on disk now exactly when it was at the start.
+ */
+const startFiles = new Map()
+{
+	const exists = (path) => (startFiles.has(path) ? startFiles.get(path) : existsSync(resolve(root, path)))
+	for (const step of [...steps].reverse()) {
+		for (const create of [...(step.create ?? [])].reverse()) if (create?.path) startFiles.set(create.path, false)
+		for (const path of [...(step.delete ?? [])].reverse()) startFiles.set(path, true)
+		for (const move of [...(step.move ?? [])].reverse()) {
+			if (!exists(move.to)) continue
+			startFiles.set(move.to, false)
+			startFiles.set(move.from, true)
+		}
+	}
+}
+const files = new Map(startFiles)
+const known = (path) => (files.has(path) ? files.get(path) : existsSync(resolve(root, path)))
 for (const step of steps) {
 	const where = `plan.${step.id ?? "?"}`
 	if (typeof step.id !== "string" || !step.id.startsWith("step.")) fail(where, `id must start with "step."`)
@@ -336,10 +356,10 @@ for (const step of steps) {
 	const changes = ["create", "move", "edit", "delete"].reduce((count, key) => count + (step[key]?.length ?? 0), 0)
 	if (changes === 0) fail(where, "changes no files")
 	if (!step.verify?.length) fail(where, `"verify" lists no commands`)
-	const known = (path) => touched.has(path) || existsSync(resolve(root, path))
 	for (const move of step.move ?? []) {
 		if (!known(move.from)) fail(where, `move source not found: ${move.from}`)
-		touched.add(move.to)
+		files.set(move.from, false)
+		files.set(move.to, true)
 	}
 	for (const edit of step.edit ?? []) {
 		if (!known(edit.path)) fail(where, `edited file not found: ${edit.path}`)
@@ -347,6 +367,7 @@ for (const step of steps) {
 	}
 	for (const path of step.delete ?? []) {
 		if (!known(path)) fail(where, `deleted file not found: ${path}`)
+		files.set(path, false)
 	}
 	for (const create of step.create ?? []) {
 		if (!create.path || !create.construct) fail(where, `each create needs "path" and "construct"`)
@@ -357,7 +378,7 @@ for (const step of steps) {
 				`${create.path} would hold only the ${member}. Put it in its concept's file, as docs/architecture/NAMING.md says (narrow-module)`
 			)
 		if (create.from && !ids.has(create.from)) fail(where, `create "from" points to unknown id "${create.from}"`)
-		touched.add(create.path)
+		if (create.path) files.set(create.path, true)
 	}
 	seenSteps.add(step.id)
 }
