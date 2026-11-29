@@ -175,12 +175,54 @@ const Card = <M>(h: Html.H<M>) => h.section.class("card")
 Card(h).children(h.h2("Order total"))
 ```
 
-| View function                 | Name                                   | Read as                                                            |
-| ----------------------------- | -------------------------------------- | ------------------------------------------------------------------ |
-| A module's main view function | `View`                                 | `Button.View`, the way a component module exports `Component`      |
-| Any other view function       | What it draws, without a `View` suffix | `Menu.More`, not `Menu.moreView`, and `Summary`, not `summaryView` |
+A function is a view function when its first parameter is typed as an Effect UI view builder. That is `Html.H<M>`, `OpenTui.H<M>`, `H<M>` imported from Effect UI, `View.Helper`, or a type alias in the same module that names one of these.
 
-Lint's `view-function-names` rejects a view function whose name starts in lowercase. It checks a function declaration, an arrow or function expression bound to a `const`, exported or not, and a function member of an object a module-level `const` holds. A function is a view function when its first parameter is typed as an Effect UI view builder: `Html.H<M>`, `OpenTui.H<M>`, `H<M>` imported from Effect UI, `View.Helper`, or a type alias in the same module that names one of these. The `init`, `update` and `view` members of the object passed to a component's `make`, and callbacks passed as arguments, keep their names. The rule runs only when the project's frontend is Effect UI: a `package.json` of the project or of its frontend depends on `@effect/ui`, or `frontend.framework` in `architecture.config.ts` is `"effect-ui"`.
+### Name a view module's exports for the module
+
+A view module is a module of the frontend that exports at least one view function and makes no component. Its name is its file's base name in PascalCase, so `orderRow.ts` is `OrderRow`. Every export of a view module carries that name, the way Effect UI's kit names its own. Its `Button.ts` exports `Button` and `ButtonProps`, and its `Dialog.ts` exports `DialogTrigger`. Callers import these names as they are, and each one still says which module it comes from.
+
+| Export of `orderRow.ts`    | Name                                               | Example                                     |
+| -------------------------- | -------------------------------------------------- | ------------------------------------------- |
+| The main view function     | The module's name                                  | `OrderRow`                                  |
+| Any other view function    | The module's name, then what it draws              | `OrderRowTotal`, not `Total` or `totalView` |
+| A type, constant or helper | A name that holds the module's words, in order     | `OrderRowTone`, `toOrderRowClassName`       |
+| A view function it keeps   | What it draws, in CapitalCase, with no `View` part | `Total`                                     |
+
+A view module may have no main view function, as long as each exported view function starts with the module's name. A module that makes a component, with `Html.component`, `Component.make`, `Component.lazy` or `Component.provide`, is not a view module, and [Namespaces](#namespaces) says how to import it.
+
+### Import a view module by name
+
+Import a view module's exports by name. Never import the module as a namespace, and never rename one of its exports.
+
+```ts
+// Don't write
+import * as OrderRow from "./orderRow"
+import { OrderRow as Row } from "./orderRow"
+
+// Write
+import { OrderRow, OrderRowTotal } from "./orderRow"
+```
+
+Effect UI's guide says of a component's Schemas: "Import them by name. Never import a component's module as a namespace." A view module's exports already carry its name, so a namespace would repeat it, as in `OrderRow.OrderRowTotal`.
+
+A folder's barrel re-exports a view module with a bare `export *` or by name, never with `export * as`:
+
+```ts
+export * from "./orderRow"
+export { InvoiceCard, InvoiceCardHeader } from "./invoiceCard"
+```
+
+### What lint checks in view code
+
+These rules run only when the project's frontend is Effect UI. That is when a `package.json` of the project or of its frontend depends on `@effect/ui`, or when `frontend.framework` in `architecture.config.ts` is `"effect-ui"`. A view module is a file under `frontend.app`, `frontend.root` or `frontend.pages`, or any file of the project when the config sets none of them.
+
+| Rule                        | Preset          | What it reports                                                                                                                                                                                                                                            |
+| --------------------------- | --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `view-function-names`       | `style.json`    | A view function whose name starts in lowercase. It checks function declarations, functions bound to a `const`, and function members of an object a module-level `const` holds. Its message gives the module's name for a view module's exported functions. |
+| `view-module-names`         | `style.json`    | An exported view function of a view module that doesn't start with the module's name, and any other export whose name doesn't hold the module's words.                                                                                                     |
+| `view-module-named-imports` | `contexts.json` | `import * as` or `export * as` of a view module, and an export of one renamed as it is imported or re-exported.                                                                                                                                            |
+
+The `init`, `update` and `view` members of the object passed to a component's `make`, and callbacks passed as arguments, keep their names. For a view module, `prefer-namespace-imports` reports nothing, `no-leaf-reexports` accepts a bare `export *` in an entry, and check-program doesn't read it as a namespace, even when `frontend.namespaceModules` lists it or it sits in a `presentation/` folder.
 
 ## Namespaces
 
@@ -203,7 +245,7 @@ const program = Effect.gen(function* () {
 })
 ```
 
-Lint's `prefer-namespace-imports` rejects `import { X as Y }` and `export { X as Y } from` when the module is the project's own: a relative path, a `#` import from `package.json`, a `paths` alias of `tsconfig.json`, or a workspace package. It also rejects `Service` or `Shape` imported by name, renamed or not. A package from `node_modules` may still be renamed, because a library such as a component kit is often read by name: `import { Menu as KitMenu } from "@acme/ui-kit"` beside the app's own `Menu`. `import { default as Order }` reads a default export, so the rule skips it.
+Lint's `prefer-namespace-imports` rejects `import { X as Y }` and `export { X as Y } from` when the module is the project's own: a relative path, a `#` import from `package.json`, a `paths` alias of `tsconfig.json`, or a workspace package. It also rejects `Service` or `Shape` imported by name, renamed or not. A view module of an Effect UI frontend is imported by name instead, as [Import a view module by name](#import-a-view-module-by-name) says. A package from `node_modules` may still be renamed, because a library such as a component kit is often read by name: `import { Menu as KitMenu } from "@acme/ui-kit"` beside the app's own `Menu`. `import { default as Order }` reads a default export, so the rule skips it.
 
 ## Files
 

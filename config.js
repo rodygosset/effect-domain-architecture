@@ -25,7 +25,9 @@ export const withDefaults = (config) => ({
 	...config,
 	/**
 	 * `frontend.framework` names the UI framework, such as `"effect-ui"`. Leave it out and the lint plugin finds Effect UI
-	 * from a dependency on `@effect/ui`. Set it when that guess is wrong.
+	 * from a dependency on `@effect/ui`. Set it when that guess is wrong. In an Effect UI frontend, a view module, one
+	 * that exports a view function and makes no component, is imported by name. Leave it out of
+	 * `frontend.namespaceModules`, where check-program skips it.
 	 */
 	frontend: { namespaceModules: [], ...config.frontend },
 	naming: {

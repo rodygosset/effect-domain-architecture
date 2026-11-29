@@ -1,29 +1,19 @@
-import path from "node:path"
-import ts from "../../typescript.js"
+import { viewModuleAt } from "../project.js"
+import { resolverFor } from "../resolve.js"
 
 /** Names a service module exports, which say nothing once they leave it: `Orders.Service`, never `Service`. */
 const serviceMembers = new Set(["Service", "Shape"])
-
-const resolvers = new Map()
 
 /**
  * Whether a specifier names a module of this project: a relative path, a `#` import from a `package.json`, a `paths`
  * alias of the `tsconfig.json` beside `.oxlintrc.json`, or a workspace package, which resolves outside `node_modules`.
  */
 function isProjectModuleFor(cwd) {
-	const cached = resolvers.get(cwd)
-	if (cached !== undefined) return cached
-	const config = ts.readConfigFile(path.join(cwd, "tsconfig.json"), (file) => ts.sys.readFile(file))
-	const { options } = ts.parseJsonConfigFileContent(config.config ?? {}, ts.sys, cwd)
-	const cache = ts.createModuleResolutionCache(cwd, (file) => file, options)
-	function isProjectModule(specifier, containingFile) {
-		if (specifier.startsWith(".") || specifier.startsWith("#")) return true
-		const resolved = ts.resolveModuleName(specifier, containingFile, options, ts.sys, cache).resolvedModule
-		if (resolved === undefined) return false
-		return !path.resolve(resolved.resolvedFileName).split(path.sep).includes("node_modules")
-	}
-	resolvers.set(cwd, isProjectModule)
-	return isProjectModule
+	const resolve = resolverFor(cwd)
+	return (specifier, containingFile) =>
+		specifier.startsWith(".") ||
+		specifier.startsWith("#") ||
+		resolve(specifier, containingFile)?.isProjectModule === true
 }
 
 /** The namespace a module reads as: its file name, or its folder's for an index, in PascalCase. */
@@ -43,14 +33,20 @@ const rule = {
 		type: "suggestion",
 		docs: {
 			description:
-				"Read another module of the project through a namespace. Renaming a member of it as it comes in (`import { NotFoundError as OrderNotFoundError } from './Order'`) invents a second name for it, and `Service` or `Shape` imported by name loses the module that says which service it is. Packages from node_modules may still be renamed.",
+				"Read another module of the project through a namespace. Renaming a member of it as it comes in (`import { NotFoundError as OrderNotFoundError } from './Order'`) invents a second name for it, and `Service` or `Shape` imported by name loses the module that says which service it is. Packages from node_modules may still be renamed. A view module of an Effect UI frontend is imported by name instead, which `view-module-named-imports` checks.",
 		},
 		schema: [],
 	},
 	create(context) {
 		const isProjectModule = isProjectModuleFor(context.cwd)
+		const resolve = resolverFor(context.cwd)
+		/** A view module of an Effect UI frontend, which is imported by name instead. */
+		function isViewModule(source) {
+			const target = resolve(source, context.filename)
+			return target?.isProjectModule === true && viewModuleAt(target.file) !== undefined
+		}
 		function check(node, source, specifiers, keyword) {
-			if (typeof source !== "string" || !isProjectModule(source, context.filename)) return
+			if (typeof source !== "string" || !isProjectModule(source, context.filename) || isViewModule(source)) return
 			const namespace = namespaceOf(source)
 			const fix =
 				keyword === "import"

@@ -1,6 +1,6 @@
-import fs from "node:fs"
 import path from "node:path"
 import { loadConfig } from "../config.js"
+import { isEffectUiProject, viewModuleOf } from "./effectUi.js"
 import { globMatcher } from "./glob.js"
 
 /** The project's `architecture.config.ts`, read once when oxlint loads the plugin. Rule options win over it. */
@@ -23,38 +23,27 @@ export const entryGlobs = () => [
 /** Folders whose PascalCase subfolders are slices. */
 export const sliceRoots = () => (project.frontend?.root === undefined ? [] : [project.frontend.root])
 
-/** The `package.json` in `folder` or the nearest folder above it, up to the project root. */
-function nearestPackage(root, folder) {
-	for (let directory = path.resolve(root, folder); ; directory = path.dirname(directory)) {
-		const file = path.join(directory, "package.json")
-		if (fs.existsSync(file)) return file
-		if (directory === root || directory === path.dirname(directory)) return undefined
-	}
-}
+/** Read once with the config, so rules that apply only to an Effect UI frontend switch themselves off elsewhere. */
+export const isEffectUiFrontend = isEffectUiProject(process.cwd(), project.frontend)
 
-/** Whether a `package.json` lists `name` among its dependencies of any kind. */
-function dependsOn(file, name) {
-	// oxlint-disable-next-line eslint/no-restricted-properties -- A package.json, read once when the plugin loads.
-	const manifest = JSON.parse(fs.readFileSync(file, "utf8"))
-	return ["dependencies", "devDependencies", "peerDependencies"].some(
-		(field) => manifest[field]?.[name] !== undefined
-	)
-}
+/** The folders of the frontend: `frontend.app`, `frontend.root` and `frontend.pages`, those the config sets. */
+const frontendFolders = [project.frontend.app, project.frontend.root, project.frontend.pages].filter(
+	(folder) => folder !== undefined
+)
+
+/** Whether a file, by its path from the project root, is in the frontend. All are when the config sets no folder. */
+const isFrontendFile = (file) =>
+	frontendFolders.length === 0 ||
+	frontendFolders.some((folder) => folder === "." || file.startsWith(`${folder.replace(/\/$/, "")}/`))
 
 /**
- * Whether the project's frontend is built with Effect UI. `frontend.framework` in `architecture.config.ts` decides when
- * it is set: `"effect-ui"` for yes, any other value for no. Otherwise it is yes when the project's root `package.json`,
- * or the nearest `package.json` above `frontend.app`, `frontend.root` or `frontend.pages`, depends on `@effect/ui`.
+ * The view module at `file`, an absolute path, or `undefined`. Only an Effect UI frontend has view modules, and only
+ * its own files: see `viewModuleOf` in `effectUi.js`. `text` is the file's content when the caller already has it.
  */
-function isEffectUi(root) {
-	if (project.frontend.framework !== undefined) return project.frontend.framework === "effect-ui"
-	const folders = [".", project.frontend.app, project.frontend.root, project.frontend.pages].filter(
-		(folder) => folder !== undefined
-	)
-	return folders
-		.map((folder) => nearestPackage(root, folder))
-		.some((file) => file !== undefined && dependsOn(file, "@effect/ui"))
+export function viewModuleAt(file, text) {
+	if (!isEffectUiFrontend) return undefined
+	const relative = path.relative(process.cwd(), file).replaceAll("\\", "/")
+	if (relative.startsWith("..") || relative.split("/").includes("node_modules") || !isFrontendFile(relative))
+		return undefined
+	return viewModuleOf(file, text)
 }
-
-/** Read once with the config, so rules that apply only to an Effect UI frontend switch themselves off elsewhere. */
-export const isEffectUiFrontend = isEffectUi(process.cwd())

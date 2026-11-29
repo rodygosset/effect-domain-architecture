@@ -159,9 +159,15 @@ Swap the last word for another check. Run `effect-domain` with no command to pri
 
 ## Effect UI frontends
 
-When the app's frontend is built with Effect UI (`@effect/ui`), `style.json` also runs `view-function-names`. That rule rejects a view function named in lowercase, as Effect UI's guide asks. A view function is one whose first parameter is typed `Html.H<M>`, `OpenTui.H<M>` or `View.Helper`. [docs/NAMING.md](docs/NAMING.md#view-functions) says which name to give it. In any other project the rule reports nothing, so no project turns it off by hand.
+When the app's frontend is built with Effect UI (`@effect/ui`), the presets also check its view code the way Effect UI's own kit is written. A view function is one whose first parameter is typed `Html.H<M>`, `OpenTui.H<M>` or `View.Helper`. A view module exports at least one view function and makes no component, and its name is its file's base name in PascalCase.
 
-The lint plugin finds Effect UI by itself. The frontend is Effect UI when the root `package.json`, or the nearest `package.json` above `frontend.app`, `frontend.root` or `frontend.pages`, lists `@effect/ui` among its dependencies. When that guess is wrong, set `frontend.framework` in `architecture.config.ts`. `"effect-ui"` turns the rule on, and any other value, such as `"other"`, turns it off.
+- `view-function-names`, in `style.json`, rejects a view function named in lowercase, as Effect UI's guide asks.
+- `view-module-names`, in `style.json`, rejects an export of a view module whose name doesn't carry the module's name. `button.ts` exports `Button`, `ButtonLink` and `ButtonProps`, never `Link` or `Props`.
+- `view-module-named-imports`, in `contexts.json`, rejects `import * as Button from "./button"` and `export * as Button from "./button"` of a view module, and a renamed import of one of its exports. Write `import { Button, ButtonLink } from "./button"`.
+
+[docs/NAMING.md](docs/NAMING.md#view-functions) says which names to give and how to import them. In any other project these rules report nothing, so no project turns them off by hand.
+
+The lint plugin finds Effect UI by itself. The frontend is Effect UI when the root `package.json`, or the nearest `package.json` above `frontend.app`, `frontend.root` or `frontend.pages`, lists `@effect/ui` among its dependencies. When that guess is wrong, set `frontend.framework` in `architecture.config.ts`. `"effect-ui"` turns the rules on, and any other value, such as `"other"`, turns them off.
 
 ```ts
 frontend: {

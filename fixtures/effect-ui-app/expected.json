@@ -1,7 +1,10 @@
 {
 	"lint": {
 		"src/page/home/model.ts": ["effect-domain/no-barrel-slice-import"],
-		"src/view/menu.ts": ["effect-domain/view-function-names"]
+		"src/view/index.ts": ["effect-domain/view-module-named-imports"],
+		"src/view/menu.ts": ["effect-domain/view-function-names"],
+		"src/view/panel.ts": ["effect-domain/view-module-named-imports"],
+		"src/view/toolbar.ts": ["effect-domain/view-module-names"]
 	},
 	"program": {
 		"src/page/home/model.ts": ["public-slice-import"]

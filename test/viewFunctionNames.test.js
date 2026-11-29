@@ -84,10 +84,33 @@ assert.deepEqual(
 )
 assert.match(findings[0], /view takes a view builder first/)
 assert.match(findings[0], /Name view functions in CapitalCase, like components/)
-assert.match(findings[0], /Name it View\./)
+assert.match(findings[0], /Name it for what it draws, such as Card\./)
 assert.match(findings[1], /Name it More\./)
 assert.match(findings[2], /Name it Row\./)
 assert.match(findings[5], /Menu\.item takes a view builder first/)
+assert.doesNotMatch(findings.join("\n"), /Name it View\b/)
+
+// In a view module, a module that exports a view function and makes no component, an exported view function takes the
+// module's name or starts with it. A private one only needs a capital.
+const listRow = `import type { Html } from "@effect/ui/html"
+
+export const view = <M>(h: Html.H<M>) => h.li
+export const shellView = <M>(h: Html.H<M>) => h.div
+export const listRowCell = <M>(h: Html.H<M>) => h.span
+const badgeView = <M>(h: Html.H<M>) => h.span
+`
+assert.deepEqual(
+	lint("view-module", { "package.json": effectUiPackage, "src/listRow.ts": listRow }).map((finding) =>
+		finding.replace(/^(\d+): (\w+) .* (Name it \w+\.).*$/, "$1 $2 $3")
+	),
+	[
+		"3 view Name it ListRow.",
+		"4 shellView Name it ListRowShell.",
+		"5 listRowCell Name it ListRowCell.",
+		"6 badgeView Name it Badge.",
+	],
+	"view-function-names in a view module"
+)
 
 // The frontend app's own package.json turns the rule on, as in a workspace whose root package.json lists no UI package.
 const workspace = lint("workspace", {
@@ -123,5 +146,5 @@ assert.deepEqual(
 
 fs.rmSync(projects, { recursive: true, force: true })
 process.stdout.write(
-	"view-function-names passed: lowercase view functions fail, CapitalCase ones, component members and inline callbacks pass, and the rule runs only for an Effect UI frontend.\n"
+	"view-function-names passed: lowercase view functions fail with a module-named suggestion in a view module, CapitalCase ones, component members and inline callbacks pass, and the rule runs only for an Effect UI frontend.\n"
 )

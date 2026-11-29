@@ -1,4 +1,5 @@
 import path from "node:path"
+import { isEffectUiProject, viewModuleOf } from "../lint/effectUi.js"
 import ts from "../typescript.js"
 import { compileLayout } from "./layout.js"
 import { auditOptionality } from "./optionality.js"
@@ -109,7 +110,14 @@ export function auditProgram(root, config, extensions = []) {
 		)
 		return names.length === 1 && names[0] === path.basename(file, ".ts")
 	}
-	const isFrontendNamespace = (file) => isFrontendNamespaceModule(file) && !isNamedForExport(file)
+	/**
+	 * A view module of an Effect UI frontend, which callers import by name and whose exports carry its name. It is no
+	 * namespace, even when `frontend.namespaceModules` or a `presentation/` folder would make it one.
+	 */
+	const effectUi = isEffectUiProject(root, config.frontend ?? {})
+	const isViewModule = (file) => effectUi && viewModuleOf(file) !== undefined
+	const isFrontendNamespace = (file) =>
+		isFrontendNamespaceModule(file) && !isNamedForExport(file) && !isViewModule(file)
 	const checker = program.getTypeChecker()
 	const sources = program
 		.getSourceFiles()
@@ -379,7 +387,8 @@ export function auditProgram(root, config, extensions = []) {
 				report(source, item.node, "pure-import", `Pure module imports runtime-owned ${item.specifier}.`)
 		}
 		graph.set(file, edges)
-		const presentation = isFeature(file) && !isTest(file) && /\/presentation\/[^/]+\.ts$/.test(rel)
+		const presentation =
+			isFeature(file) && !isTest(file) && /\/presentation\/[^/]+\.ts$/.test(rel) && !isViewModule(file)
 		const libNamespace = !isTest(file) && layout.isSharedLibrary(rel) && namespaceModules.has(file)
 		const conceptModule = isConcept(file)
 		const frontendModule = !presentation && isFrontendNamespace(file)

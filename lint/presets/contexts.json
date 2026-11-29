@@ -4,6 +4,7 @@
 	"rules": {
 		"effect-domain/no-barrel-slice-import": "error",
 		"effect-domain/no-leaf-reexports": "error",
-		"effect-domain/prefer-namespace-imports": "error"
+		"effect-domain/prefer-namespace-imports": "error",
+		"effect-domain/view-module-named-imports": "error"
 	}
 }

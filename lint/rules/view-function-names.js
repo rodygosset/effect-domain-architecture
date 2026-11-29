@@ -1,22 +1,5 @@
-import { isEffectUiFrontend } from "../project.js"
-
-/** A module of Effect UI or of one of its packages, such as `@effect/ui/html` or `@effect/ui-opentui`. */
-const isEffectUiSource = (source) =>
-	source === "@effect/ui" || source.startsWith("@effect/ui/") || source.startsWith("@effect/ui-")
-
-/** The last segment of a module path, as `Html` for `@effect/ui/html/Html`. */
-const lastSegment = (source) => source.split("/").at(-1)
-
-/** The namespaces whose members type a view builder, and those members. */
-const builderMembers = {
-	Html: new Set(["H"]),
-	OpenTui: new Set(["H"]),
-	Native: new Set(["H"]),
-	View: new Set(["Helper", "WithTags"]),
-}
-
-/** The types a view builder is imported as by name. */
-const builderNames = new Set(["H", "Helper", "WithTags"])
+import { builderMembers, builderNames, isEffectUiSource, lastSegment, startsWithName } from "../effectUi.js"
+import { isEffectUiFrontend, viewModuleAt } from "../project.js"
 
 /** The name an import specifier brings in, which a string literal may spell. */
 const importedName = (node) => (node.type === "Identifier" ? node.name : node.value)
@@ -67,10 +50,19 @@ const isFunction = (node) => node?.type === "ArrowFunctionExpression" || node?.t
 
 const isCapitalCase = (name) => /^[A-Z]/.test(name)
 
-/** The name to suggest: `View` for `view`, `More` for `moreView`, and the name with a capital first letter otherwise. */
-function suggestedName(name) {
-	const subject = name.replace(/View$/, "")
-	return subject === "" ? "View" : `${subject[0].toUpperCase()}${subject.slice(1)}`
+const capitalized = (name) => `${name[0].toUpperCase()}${name.slice(1)}`
+
+/**
+ * The name to suggest, or `undefined` when the name says nothing but `view`. An exported view function of a view module
+ * takes the module's name, `Menu` for `view`, or starts with it, `MenuMore` for `moreView`. Any other drops a `View`
+ * suffix and starts with a capital, `More` for `moreView`.
+ */
+function suggestedName(name, moduleName) {
+	const subject = name.replace(/(?:^v|V)iew$/, "")
+	if (moduleName === undefined) return subject === "" ? undefined : capitalized(subject)
+	if (subject === "") return moduleName
+	const capital = capitalized(subject)
+	return startsWithName(capital, moduleName) ? capital : `${moduleName}${capital}`
 }
 
 const rule = {
@@ -78,7 +70,7 @@ const rule = {
 		type: "suggestion",
 		docs: {
 			description:
-				"Name view functions in CapitalCase, like components, as Effect UI's guide says: a function whose first parameter is a view builder (`Html.H<M>`, `OpenTui.H<M>` or `View.Helper`) is `Card`, never `card` or `cardView`. Applies only when the project's frontend is Effect UI.",
+				"Name view functions in CapitalCase, like components, as Effect UI's guide says: a function whose first parameter is a view builder (`Html.H<M>`, `OpenTui.H<M>` or `View.Helper`) is `Card`, never `card` or `cardView`. An exported view function of a view module takes the module's name or starts with it, as `Button.ts` exports `Button` in Effect UI's kit. Applies only when the project's frontend is Effect UI.",
 		},
 		schema: [],
 	},
@@ -86,6 +78,11 @@ const rule = {
 		if (!isEffectUiFrontend) return {}
 		let imports = { namespaces: new Map(), builders: new Set() }
 		let aliases = new Map()
+		/** The local names of the view functions the module exports, when it is a view module, and its name. */
+		const viewModule = viewModuleAt(context.filename, context.sourceCode.text)
+		const exportedViews = new Set(
+			viewModule?.exports.filter((entry) => entry.isView).map((entry) => entry.local) ?? []
+		)
 
 		/** Whether a type names a view builder, following the module's own type aliases. */
 		function isBuilderType(type, seen = new Set()) {
@@ -110,9 +107,10 @@ const rule = {
 
 		function check(node, fn, name, shown = name) {
 			if (isCapitalCase(name) || !takesBuilder(fn)) return
+			const suggestion = suggestedName(name, exportedViews.has(shown) ? viewModule.name : undefined)
 			context.report({
 				node,
-				message: `${shown} takes a view builder first, so it is a view function. Effect UI's guide says: "Name view functions in CapitalCase, like components (for example, \`Card\` and \`Field\`)." Name it ${suggestedName(name)}. See docs/NAMING.md, View functions.`,
+				message: `${shown} takes a view builder first, so it is a view function. Effect UI's guide says: "Name view functions in CapitalCase, like components (for example, \`Card\` and \`Field\`)." ${suggestion === undefined ? "Name it for what it draws, such as Card." : `Name it ${suggestion}.`} See docs/NAMING.md, View functions.`,
 			})
 		}
 

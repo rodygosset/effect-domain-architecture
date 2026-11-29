@@ -36,6 +36,8 @@ import serviceModuleShape from "./rules/service-module-shape.js"
 import spelledOutWords from "./rules/spelled-out-words.js"
 import taggedUnionPascalCase from "./rules/tagged-union-pascal-case.js"
 import viewFunctionNames from "./rules/view-function-names.js"
+import viewModuleNamedImports from "./rules/view-module-named-imports.js"
+import viewModuleNames from "./rules/view-module-names.js"
 
 const rules = {
 	absence,
@@ -74,6 +76,8 @@ const rules = {
 	"spelled-out-words": spelledOutWords,
 	"tagged-union-pascal-case": taggedUnionPascalCase,
 	"view-function-names": viewFunctionNames,
+	"view-module-named-imports": viewModuleNamedImports,
+	"view-module-names": viewModuleNames,
 }
 
 /** Every rule skips the files `architecture.config.ts` lists as vendored, so no project repeats that list here. */

@@ -2,7 +2,8 @@ import { existsSync } from "node:fs"
 import { dirname, resolve } from "node:path"
 import { relativeFile } from "../files.js"
 import { globMatcher } from "../glob.js"
-import { entryGlobs, sliceRoots } from "../project.js"
+import { entryGlobs, sliceRoots, viewModuleAt } from "../project.js"
+import { resolverFor } from "../resolve.js"
 
 const escape = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
 
@@ -28,7 +29,7 @@ const rule = {
 		type: "problem",
 		docs: {
 			description:
-				"Re-exports belong only in a slice's or a package's public entry file, or in the index.ts of a machine folder, one that holds model.ts, message.ts and update.ts. The entries and slice roots default to `architecture.config.ts`.",
+				"Re-exports belong only in a slice's or a package's public entry file, or in the index.ts of a machine folder, one that holds model.ts, message.ts and update.ts. An entry lists what it re-exports or re-exports a module as a namespace, and re-exports a view module of an Effect UI frontend with a bare `export *` or by name. The entries and slice roots default to `architecture.config.ts`.",
 		},
 		schema: [
 			{
@@ -54,18 +55,25 @@ const rule = {
 			slices.some((slice) => slice.entry.test(filename)) ||
 			(slices.some((slice) => slice.module.test(filename)) && isReexportOnly(context.sourceCode.ast)) ||
 			isMachineIndex(context.filename)
+		const resolve = resolverFor(context.cwd)
+		/** A view module of an Effect UI frontend, whose exports already carry its name, so `export *` lists them well. */
+		function isViewModule(source) {
+			const target = typeof source === "string" ? resolve(source, context.filename) : undefined
+			return target?.isProjectModule === true && viewModuleAt(target.file) !== undefined
+		}
 		function report(node) {
 			if (!isPublicEntry) context.report({ node, message: "Re-export only from a slice's public entry file." })
 		}
 		return {
 			ExportAllDeclaration(node) {
 				if (!isPublicEntry) return report(node)
-				// `export * as Orders from …` names one module namespace; a bare `export *` names nothing.
-				if (node.exported === null)
+				// `export * as Orders from …` names one module namespace; a bare `export *` names nothing. A view module's
+				// exports each carry the module's name, so a bare `export *` of one still says where each name comes from.
+				if (node.exported === null && !isViewModule(node.source.value))
 					context.report({
 						node,
 						message:
-							"List public symbols explicitly, or export one module as a namespace (export * as Name); do not use a bare export * in a slice entry.",
+							"List public symbols explicitly, or export one module as a namespace (export * as Name); do not use a bare export * in a slice entry. Only a view module of an Effect UI frontend may be re-exported with a bare export *.",
 					})
 			},
 			ExportNamedDeclaration(node) {

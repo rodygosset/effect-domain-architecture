@@ -1,0 +1,178 @@
+import assert from "node:assert/strict"
+import { spawnSync } from "node:child_process"
+import fs from "node:fs"
+import os from "node:os"
+import path from "node:path"
+
+const packageRoot = path.resolve(import.meta.dirname, "..")
+const oxlint = path.join(packageRoot, "node_modules/oxlint/bin/oxlint")
+const projects = fs.mkdtempSync(path.join(os.tmpdir(), "effect-domain-view-modules-"))
+
+/**
+ * Writes a project with `files` and a `.oxlintrc.json` that turns on only `rules`, lints it, and returns each finding
+ * as `file:line rule`.
+ */
+function lint(name, rules, files) {
+	const root = path.join(projects, name)
+	const config = {
+		jsPlugins: [path.join(packageRoot, "lint/index.js")],
+		categories: { correctness: "off" },
+		rules: Object.fromEntries(rules.map((rule) => [`effect-domain/${rule}`, "error"])),
+	}
+	const tsconfig = { compilerOptions: { module: "ESNext", moduleResolution: "Bundler", strict: true } }
+	const all = { ".oxlintrc.json": JSON.stringify(config), "tsconfig.json": JSON.stringify(tsconfig), ...files }
+	for (const [file, content] of Object.entries(all)) {
+		fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true })
+		fs.writeFileSync(path.join(root, file), content)
+	}
+	const result = spawnSync("node", [oxlint, "--disable-nested-config", "--format", "json", "."], {
+		cwd: root,
+		encoding: "utf8",
+	})
+	// oxlint-disable-next-line eslint/no-restricted-properties -- oxlint's own JSON report.
+	const report = JSON.parse(result.stdout)
+	const crash = report.diagnostics.find((diagnostic) => diagnostic.message.startsWith("Error running JS plugin"))
+	if (crash) throw new Error(crash.message)
+	return report.diagnostics
+		.map(
+			(diagnostic) =>
+				`${diagnostic.filename}:${diagnostic.labels[0].span.line} ${diagnostic.code.replace(/^.*\((.+)\)$/, "$1")}`
+		)
+		.sort()
+}
+
+/** The lines of `files` whose comment holds `marker`, as `file:line rule`, sorted like `lint`. */
+const marked = (files, marker, rule) =>
+	Object.entries(files)
+		.flatMap(([file, content]) =>
+			content
+				.split("\n")
+				.flatMap((text, index) => (text.includes(marker) ? [`${file}:${index + 1} ${rule}`] : []))
+		)
+		.sort()
+
+const effectUiPackage = JSON.stringify({ dependencies: { "@effect/ui": "0.0.0" } })
+const config = `export default { frontend: { app: "src" } }\n`
+
+// Each export of a view module carries the module's name. view-module-names reports each line that ends in `// fails`.
+const names = {
+	"src/view/button.ts": `import type { Html } from "@effect/ui/html"
+
+export type ButtonIconSize = "Small" | "Large"
+export interface ButtonProps { readonly label: string }
+export const toButtonIconClassName = (size: ButtonIconSize) => \`icon-\${size}\`
+export const Button = <M>(h: Html.H<M>, props: ButtonProps) => h.button.children(props.label)
+export const ButtonLink = <M>(h: Html.H<M>) => h.a
+export function ButtonGroup<M>(h: Html.H<M>) { return h.div }
+export type IconSize = "Small" // fails
+export const toClassName = (size: IconSize) => size // fails
+export const Link = <M>(h: Html.H<M>) => h.a // fails
+export const Buttons = <M>(h: Html.H<M>) => h.div // fails
+export const linkView = <M>(h: Html.H<M>) => h.a
+const Inner = <M>(h: Html.H<M>) => h.span
+const Icon = <M>(h: Html.H<M>) => h.i
+export { Icon as ButtonIcon }
+export { Inner } // fails
+`,
+	// A component module may export a view function of any name: it is no view module.
+	"src/order/summary.ts": `import { Html } from "@effect/ui/html"
+
+export const Row = <M>(h: Html.H<M>) => h.li
+export const Summary = Html.component({ name: "Summary" }).make({ view: (h) => h.div })
+`,
+	// A module without a view function is no view module either.
+	"src/order/format.ts": `export const formatTotal = (total: number) => total.toFixed(2)\n`,
+}
+const nameFindings = lint("names", ["view-module-names"], {
+	"package.json": effectUiPackage,
+	"architecture.config.ts": config,
+	...names,
+})
+assert.deepEqual(nameFindings, marked(names, "// fails", "view-module-names"), "view-module-names")
+
+// Imports and re-exports. `[on]` marks a line reported for an Effect UI frontend, `[off]` one reported without it.
+const imports = {
+	"src/view/button.ts": `import type { Html } from "@effect/ui/html"
+
+export const Button = <M>(h: Html.H<M>) => h.button
+export const ButtonLink = <M>(h: Html.H<M>) => h.a
+`,
+	"src/view/card.ts": `import type { Html } from "@effect/ui/html"
+
+export const Card = <M>(h: Html.H<M>) => h.section
+`,
+	"src/view/tone.ts": `export const tones = ["Neutral", "Warning"]\n`,
+	"src/view/index.ts": `export * from "./button" // [off]
+export { Card } from "./card"
+export * as Tone from "./tone"
+export * as CardModule from "./card" // [on]
+export { Card as Panel } from "./card" // [on] [off]
+`,
+	"src/order/index.ts": `export * from "./total" // [on] [off]\n`,
+	"src/order/total.ts": `export const formatTotal = (total: number) => total.toFixed(2)\n`,
+	"src/page/home.ts": `import { Button, ButtonLink as Link } from "../view/button" // [on] [off]
+import * as Card from "../view/card" // [on]
+import type * as Buttons from "../view/button" // [on]
+import { tones as allTones } from "../view/tone" // [on] [off]
+import { Card as CardView } from "../view" // [on] [off]
+import { ButtonLink } from "../view"
+import { Card as CardPart } from "#view/card" // [on] [off]
+
+export const parts = [Button, Link, Card, allTones, CardView, ButtonLink, CardPart]
+export type Parts = Buttons.Button
+`,
+}
+const packageImports = { "#view/*": "./src/view/*.ts" }
+const importRules = ["view-module-named-imports", "prefer-namespace-imports", "no-leaf-reexports"]
+/** Which rule reports each marked line: a view module is the new rule's, any other module the older rules'. */
+const ruleOf = (line, effectUi) => {
+	if (line.includes("export * from")) return "no-leaf-reexports"
+	if (effectUi && !line.includes("tone") && !line.includes('"../view"')) return "view-module-named-imports"
+	return "prefer-namespace-imports"
+}
+const expected = (marker, effectUi) =>
+	Object.entries(imports)
+		.flatMap(([file, content]) =>
+			content
+				.split("\n")
+				.flatMap((text, index) =>
+					text.includes(marker) ? [`${file}:${index + 1} ${ruleOf(text, effectUi)}`] : []
+				)
+		)
+		.sort()
+
+const on = lint("imports", importRules, {
+	"package.json": JSON.stringify({ ...JSON.parse(effectUiPackage), imports: packageImports }),
+	"architecture.config.ts": config,
+	...imports,
+})
+assert.deepEqual(on, expected("[on]", true), "imports in an Effect UI frontend")
+
+// Without Effect UI, no module is a view module: the older rules read the same files as before.
+const off = lint("imports-off", importRules, {
+	"package.json": JSON.stringify({ imports: packageImports }),
+	"architecture.config.ts": config,
+	...imports,
+})
+assert.deepEqual(off, expected("[off]", false), "imports without Effect UI")
+assert.deepEqual(
+	lint("names-off", ["view-module-names"], { "package.json": "{}", "architecture.config.ts": config, ...names }),
+	[],
+	"view-module-names without Effect UI"
+)
+
+// A view module belongs to the frontend: outside frontend.app, a module of view functions is read like any other.
+assert.deepEqual(
+	lint("outside-frontend", ["view-module-names"], {
+		"package.json": effectUiPackage,
+		"architecture.config.ts": `export default { frontend: { app: "src/web" } }\n`,
+		...names,
+	}),
+	[],
+	"view-module-names outside the frontend"
+)
+
+fs.rmSync(projects, { recursive: true, force: true })
+process.stdout.write(
+	"view modules passed: exports carry the module's name, view modules are imported and re-exported by name, and the rules run only for an Effect UI frontend.\n"
+)

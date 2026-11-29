@@ -52,6 +52,7 @@
 		],
 		"effect-domain/boolean-names": "error",
 		"effect-domain/object-param-names": "error",
-		"effect-domain/view-function-names": "error"
+		"effect-domain/view-function-names": "error",
+		"effect-domain/view-module-names": "error"
 	}
 }
