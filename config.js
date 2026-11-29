@@ -23,6 +23,10 @@ export const withDefaults = (config) => ({
 	keepFunctions: ["^[A-Z]"],
 	glossary: [],
 	...config,
+	/**
+	 * `frontend.framework` names the UI framework, such as `"effect-ui"`. Leave it out and the lint plugin finds Effect UI
+	 * from a dependency on `@effect/ui`. Set it when that guess is wrong.
+	 */
 	frontend: { namespaceModules: [], ...config.frontend },
 	naming: {
 		exempt: ["**/*.d.ts"],

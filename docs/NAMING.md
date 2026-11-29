@@ -153,7 +153,7 @@ An object parameter is `options` for an optional settings object with a default,
 
 ## Constants
 
-`const` already marks a constant, so bindings are camelCase: `pageSize`. PascalCase is for Schemas, classes, and services.
+`const` already marks a constant, so bindings are camelCase: `pageSize`. PascalCase is for Schemas, classes, services, components, and [view functions](#view-functions).
 
 Bind a duration as a `Duration` named for its use: `Duration.millis(300)`. A raw number may keep its unit: `retryDelayMs`. Declare a constant beside the code that uses it. A limit leads with `min` or `max`: `Order.maxLines`, not `orderMaxLines`. Names the environment or a spec owns stay: `process.env.PORT`, `"GET"`.
 
@@ -164,6 +164,23 @@ export const DEFAULT_PAGE_SIZE = 50
 // Good
 export const defaultPageSize = 50
 ```
+
+## View functions
+
+In an Effect UI frontend, a view function takes a view builder first, `h: Html.H<M>`, and returns what it draws. Effect UI's guide says: "Name view functions in CapitalCase, like components (for example, `Card` and `Field`)." A call then reads like a child component.
+
+```ts
+const Card = <M>(h: Html.H<M>) => h.section.class("card")
+
+Card(h).children(h.h2("Order total"))
+```
+
+| View function                 | Name                                   | Read as                                                            |
+| ----------------------------- | -------------------------------------- | ------------------------------------------------------------------ |
+| A module's main view function | `View`                                 | `Button.View`, the way a component module exports `Component`      |
+| Any other view function       | What it draws, without a `View` suffix | `Menu.More`, not `Menu.moreView`, and `Summary`, not `summaryView` |
+
+Lint's `view-function-names` rejects a view function whose name starts in lowercase. It checks a function declaration, an arrow or function expression bound to a `const`, exported or not, and a function member of an object a module-level `const` holds. A function is a view function when its first parameter is typed as an Effect UI view builder: `Html.H<M>`, `OpenTui.H<M>`, `H<M>` imported from Effect UI, `View.Helper`, or a type alias in the same module that names one of these. The `init`, `update` and `view` members of the object passed to a component's `make`, and callbacks passed as arguments, keep their names. The rule runs only when the project's frontend is Effect UI: a `package.json` of the project or of its frontend depends on `@effect/ui`, or `frontend.framework` in `architecture.config.ts` is `"effect-ui"`.
 
 ## Namespaces
 

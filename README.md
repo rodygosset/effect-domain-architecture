@@ -157,6 +157,19 @@ Swap the last word for another check. Run `effect-domain` with no command to pri
 - `check-circular` finds import cycles.
 - `check-unreachable` finds files nothing imports.
 
+## Effect UI frontends
+
+When the app's frontend is built with Effect UI (`@effect/ui`), `style.json` also runs `view-function-names`. That rule rejects a view function named in lowercase, as Effect UI's guide asks. A view function is one whose first parameter is typed `Html.H<M>`, `OpenTui.H<M>` or `View.Helper`. [docs/NAMING.md](docs/NAMING.md#view-functions) says which name to give it. In any other project the rule reports nothing, so no project turns it off by hand.
+
+The lint plugin finds Effect UI by itself. The frontend is Effect UI when the root `package.json`, or the nearest `package.json` above `frontend.app`, `frontend.root` or `frontend.pages`, lists `@effect/ui` among its dependencies. When that guess is wrong, set `frontend.framework` in `architecture.config.ts`. `"effect-ui"` turns the rule on, and any other value, such as `"other"`, turns it off.
+
+```ts
+frontend: {
+	app: "apps/web/src",
+	framework: "effect-ui",
+},
+```
+
 ## Check what the agent writes
 
 Have the agent run these two installed skills on every doc, comment, commit message and pull request it writes. They keep its prose plain and to the point, and its snippets true to the code:

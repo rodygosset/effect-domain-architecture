@@ -35,6 +35,7 @@ import schemaToEquivalenceNoThis from "./rules/schema-to-equivalence-no-this.js"
 import serviceModuleShape from "./rules/service-module-shape.js"
 import spelledOutWords from "./rules/spelled-out-words.js"
 import taggedUnionPascalCase from "./rules/tagged-union-pascal-case.js"
+import viewFunctionNames from "./rules/view-function-names.js"
 
 const rules = {
 	absence,
@@ -72,6 +73,7 @@ const rules = {
 	"service-module-shape": serviceModuleShape,
 	"spelled-out-words": spelledOutWords,
 	"tagged-union-pascal-case": taggedUnionPascalCase,
+	"view-function-names": viewFunctionNames,
 }
 
 /** Every rule skips the files `architecture.config.ts` lists as vendored, so no project repeats that list here. */

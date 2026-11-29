@@ -1,0 +1,7 @@
+{
+	"name": "effect-ui-app",
+	"private": true,
+	"dependencies": {
+		"@effect/ui": "0.0.0"
+	}
+}
