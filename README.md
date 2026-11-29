@@ -159,7 +159,7 @@ Swap the last word for another check. Run `effect-domain` with no command to pri
 
 ## Effect UI frontends
 
-When the app's frontend is built with Effect UI (`@effect/ui`), the presets also check its view code the way Effect UI's own kit is written. A view function is one whose first parameter is typed `Html.H<M>`, `OpenTui.H<M>` or `View.Helper`. A view module exports at least one view function and makes no component, and its name is its file's base name in PascalCase.
+When the app's frontend is built with Effect UI (`@effect/ui`), the presets also check its view code the way Effect UI's own kit is written. A view function is one whose first parameter is typed `Html.H<M>`, `OpenTui.H<M>`, `Native.H<M>`, `H<M>`, `View.Helper` or `View.WithTags`, imported from Effect UI by name or through a namespace such as `Ui.View.Helper`, or a local type alias of one. A view module exports at least one view function and makes no component, and its name is its file's base name in PascalCase.
 
 - `view-function-names`, in `style.json`, rejects a view function named in lowercase, as Effect UI's guide asks.
 - `view-module-names`, in `style.json`, rejects an export of a view module whose name doesn't carry the module's name. `button.ts` exports `Button`, `ButtonLink` and `ButtonProps`, never `Link` or `Props`.

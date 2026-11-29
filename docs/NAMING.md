@@ -175,20 +175,20 @@ const Card = <M>(h: Html.H<M>) => h.section.class("card")
 Card(h).children(h.h2("Order total"))
 ```
 
-A function is a view function when its first parameter is typed as an Effect UI view builder. That is `Html.H<M>`, `OpenTui.H<M>`, `H<M>` imported from Effect UI, `View.Helper`, or a type alias in the same module that names one of these.
+A function is a view function when its first parameter is typed as an Effect UI view builder. That is `Html.H<M>`, `OpenTui.H<M>`, `Native.H<M>`, `H<M>` imported from Effect UI, `View.Helper`, `View.WithTags`, or a type alias in the same module that names one of these. A module may read them through a namespace of a package entry, as `Ui.View.Helper` after `import * as Ui from "@effect/ui"`.
 
 ### Name a view module's exports for the module
 
 A view module is a module of the frontend that exports at least one view function and makes no component. Its name is its file's base name in PascalCase, so `orderRow.ts` is `OrderRow`. Every export of a view module carries that name, the way Effect UI's kit names its own. Its `Button.ts` exports `Button` and `ButtonProps`, and its `Dialog.ts` exports `DialogTrigger`. Callers import these names as they are, and each one still says which module it comes from.
 
-| Export of `orderRow.ts`    | Name                                               | Example                                     |
-| -------------------------- | -------------------------------------------------- | ------------------------------------------- |
-| The main view function     | The module's name                                  | `OrderRow`                                  |
-| Any other view function    | The module's name, then what it draws              | `OrderRowTotal`, not `Total` or `totalView` |
-| A type, constant or helper | A name that holds the module's words, in order     | `OrderRowTone`, `toOrderRowClassName`       |
-| A view function it keeps   | What it draws, in CapitalCase, with no `View` part | `Total`                                     |
+| Export of `orderRow.ts`           | Name                                               | Example                                     |
+| --------------------------------- | -------------------------------------------------- | ------------------------------------------- |
+| The main view function            | The module's name                                  | `OrderRow`                                  |
+| Any other view function           | The module's name, then what it draws              | `OrderRowTotal`, not `Total` or `totalView` |
+| A type, constant or helper        | A name that holds the module's words, in order     | `OrderRowTone`, `toOrderRowClassName`       |
+| A view function it doesn't export | What it draws, in CapitalCase, with no `View` part | `Total`                                     |
 
-A view module may have no main view function, as long as each exported view function starts with the module's name. A module that makes a component, with `Html.component`, `Component.make`, `Component.lazy` or `Component.provide`, is not a view module, and [Namespaces](#namespaces) says how to import it.
+A view module may have no main view function, as long as each exported view function starts with the module's name. A module that makes a component, with `Html.component`, `Component.make`, `Component.lazy` or `Component.provide`, also read through a package entry as `Ui.Component.make`, is not a view module, and [Namespaces](#namespaces) says how to import it.
 
 ### Import a view module by name
 
@@ -203,7 +203,7 @@ import { OrderRow as Row } from "./orderRow"
 import { OrderRow, OrderRowTotal } from "./orderRow"
 ```
 
-Effect UI's guide says of a component's Schemas: "Import them by name. Never import a component's module as a namespace." A view module's exports already carry its name, so a namespace would repeat it, as in `OrderRow.OrderRowTotal`.
+Effect UI's kit names every export for its module: its `Button.ts` exports `Button` and `ButtonProps`. A view module's exports already carry its name in the same way, so a namespace would repeat it, as in `OrderRow.OrderRowTotal`. A component module is different. This package keeps namespace imports for component modules, as [Namespaces](#namespaces) says, so callers read `OrderSheet.Component`.
 
 A folder's barrel re-exports a view module with a bare `export *` or by name, never with `export * as`:
 
@@ -225,6 +225,8 @@ These rules run only when the project's frontend is Effect UI. That is when a `p
 | `view-module-named-imports` | `contexts.json` | `import * as` or `export * as` of a view module, `import * as` of a barrel that re-exports one, and an export of a view module renamed as it is imported or re-exported, directly or through a barrel.                                                     |
 
 The `init`, `update` and `view` members of the object passed to a component's `make`, and callbacks passed as arguments, keep their names. For a view module, and for what a barrel re-exports from one, `prefer-namespace-imports` reports nothing, `no-leaf-reexports` accepts a bare `export *` in an entry, and check-program doesn't read it as a namespace, even when `frontend.namespaceModules` lists it or it sits in a `presentation/` folder.
+
+`view-module-named-imports` doesn't check a view module read through a barrel that another barrel re-exports as a namespace. After `export * as Views from "../view"` in one barrel, `import { Views } from "../kit"` and `Views.OrderRow` pass. Re-export the barrel with a bare `export *` instead.
 
 ## Namespaces
 

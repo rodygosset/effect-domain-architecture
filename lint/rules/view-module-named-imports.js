@@ -15,7 +15,7 @@ function namedImport(viewModule, source, keyword) {
 	return `${keyword} { ${shown.join(", ")} } from "${source}"`
 }
 
-const guide = `Effect UI's guide says of a component's Schemas: "Import them by name. Never import a component's module as a namespace." Its kit names every export for its module, as Button.ts exports Button and Dialog.ts exports DialogTrigger, so a name alone says where it comes from.`
+const guide = `Effect UI's kit names every export for its module, as Button.ts exports Button and ButtonProps, so a name alone says where it comes from. A component module is still imported as a namespace.`
 
 const rule = {
 	meta: {
