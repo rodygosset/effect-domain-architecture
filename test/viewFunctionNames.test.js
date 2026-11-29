@@ -43,6 +43,7 @@ const views = `import type { View } from "@effect/ui"
 import { Html } from "@effect/ui/html"
 import type { H } from "@effect/ui/html/Html"
 import * as OpenTui from "@effect/ui-opentui/OpenTui"
+import type * as Ui from "@effect/ui"
 
 type Builder<M> = Html.H<M>
 type Message = { readonly _tag: "Clicked" }
@@ -57,6 +58,11 @@ export const Menu = {
 	separator<M>(h: Html.H<M>) { return h.hr }, // fails
 	size: 3,
 }
+const badgeView = (h: Ui.View.Helper<unknown, unknown>) => h // fails
+const chip = (h: Ui.View.WithTags<unknown>) => h // fails
+const tagView = (<M>(h: Html.H<M>) => h.span) satisfies object // fails
+const pill = (<M>(h: Html.H<M>) => h.span) as unknown // fails
+const notEntry = (h: Ui.Other.Helper) => h
 
 export const View = <M>(h: Html.H<M>) => h.div
 export const Card = <M>(h: Html.H<M>) => h.section

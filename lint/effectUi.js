@@ -9,6 +9,13 @@ export const isEffectUiSource = (source) =>
 /** The last segment of a module path, as `Html` for `@effect/ui/html/Html`. */
 export const lastSegment = (source) => source.split("/").at(-1)
 
+/**
+ * Whether an Effect UI module is a package entry, such as `@effect/ui` or `@effect/ui/html`, rather than one module
+ * such as `@effect/ui/html/Html`. An entry re-exports its modules as namespaces, so `import * as Ui from "@effect/ui"`
+ * reads them as `Ui.Component` and `Ui.View`. Modules are named in PascalCase and entries in lowercase.
+ */
+export const isEffectUiEntry = (source) => isEffectUiSource(source) && /^[a-z]/.test(lastSegment(source))
+
 /** The namespaces whose members type a view builder, and those members. */
 export const builderMembers = {
 	Html: new Set(["H"]),
@@ -90,12 +97,17 @@ export function holdsName(name, module) {
 
 const nameText = (node) => (ts.isIdentifier(node) || ts.isStringLiteral(node) ? node.text : undefined)
 
-/** The Effect UI imports of a source file: what types a view builder, and what starts a component. */
+/**
+ * The Effect UI imports of a source file: what types a view builder, and what starts a component. `entries` holds the
+ * local names of package entries imported as a namespace, as `Ui` of `import * as Ui from "@effect/ui"`, whose members
+ * `Ui.Component` and `Ui.View` read like the named imports `Component` and `View`.
+ */
 function effectUiImports(source) {
 	const namespaces = new Map()
 	const builders = new Set()
 	const renderers = new Set()
 	const components = new Set()
+	const entries = new Set()
 	for (const statement of source.statements) {
 		if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier)) continue
 		const from = statement.moduleSpecifier.text
@@ -104,6 +116,7 @@ function effectUiImports(source) {
 		if (ts.isNamespaceImport(bindings)) {
 			const last = lastSegment(from)
 			const local = bindings.name.text
+			if (isEffectUiEntry(from)) entries.add(local)
 			if (builderMembers[last] !== undefined) namespaces.set(local, builderMembers[last])
 			if (rendererNamespaces.has(last)) renderers.add(local)
 			if (last === "Component") components.add(local)
@@ -118,7 +131,23 @@ function effectUiImports(source) {
 			if (imported === "Component") components.add(local)
 		}
 	}
-	return { namespaces, builders, renderers, components }
+	return { namespaces, builders, renderers, components, entries }
+}
+
+/**
+ * The name of the Effect UI module an expression or a qualified type name reads, as `Component` for `Component` when
+ * imported so and for `Ui.Component` when `Ui` is a package entry, or `undefined`. `local` maps an imported local name
+ * to the module it is.
+ */
+function effectUiModuleOf(node, imports, local) {
+	if (ts.isIdentifier(node)) return local(node.text)
+	const [left, right] = ts.isQualifiedName(node)
+		? [node.left, node.right]
+		: ts.isPropertyAccessExpression(node)
+			? [node.expression, node.name]
+			: []
+	if (left === undefined || !ts.isIdentifier(left) || !imports.entries.has(left.text)) return undefined
+	return right.text
 }
 
 const hasModifier = (node, kind) =>
@@ -137,21 +166,23 @@ function functionOf(node) {
 		: undefined
 }
 
-/** Whether the source file calls something that makes a component: `Html.component(...)` or `Component.make(...)`. */
+/**
+ * Whether the source file calls something that makes a component: `Html.component(...)` or `Component.make(...)`, also
+ * read through a package entry, as `Ui.Component.make(...)`.
+ */
 function definesComponent(source, imports) {
+	// A renderer imported by name reads as `Html`, which stands for any of them here.
+	const localModule = (name) =>
+		imports.renderers.has(name) ? "Html" : imports.components.has(name) ? "Component" : undefined
 	let found = false
 	function visit(node) {
 		if (found) return
-		if (
-			ts.isCallExpression(node) &&
-			ts.isPropertyAccessExpression(node.expression) &&
-			ts.isIdentifier(node.expression.expression)
-		) {
-			const owner = node.expression.expression.text
+		if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression)) {
+			const owner = effectUiModuleOf(node.expression.expression, imports, localModule)
 			const member = node.expression.name.text
 			if (
-				(member === "component" && imports.renderers.has(owner)) ||
-				(componentFunctions.has(member) && imports.components.has(owner))
+				(member === "component" && rendererNamespaces.has(owner)) ||
+				(componentFunctions.has(member) && owner === "Component")
 			) {
 				found = true
 				return
@@ -177,7 +208,7 @@ function viewModuleIn(file, text) {
 		file.endsWith("x") ? ts.ScriptKind.TSX : ts.ScriptKind.TS
 	)
 	const imports = effectUiImports(source)
-	if (imports.namespaces.size === 0 && imports.builders.size === 0) return undefined
+	if (imports.namespaces.size === 0 && imports.builders.size === 0 && imports.entries.size === 0) return undefined
 	const aliases = new Map()
 	for (const statement of source.statements)
 		if (ts.isTypeAliasDeclaration(statement)) aliases.set(statement.name.text, statement.type)
@@ -185,11 +216,13 @@ function viewModuleIn(file, text) {
 	function isBuilderType(type, seen = new Set()) {
 		if (type === undefined || !ts.isTypeReferenceNode(type)) return false
 		const typeName = type.typeName
-		if (ts.isQualifiedName(typeName))
-			return (
-				ts.isIdentifier(typeName.left) &&
-				imports.namespaces.get(typeName.left.text)?.has(typeName.right.text) === true
-			)
+		if (ts.isQualifiedName(typeName)) {
+			const left = typeName.left
+			const members = ts.isIdentifier(left)
+				? imports.namespaces.get(left.text)
+				: builderMembers[effectUiModuleOf(left, imports, () => undefined)]
+			return members?.has(typeName.right.text) === true
+		}
 		if (imports.builders.has(typeName.text)) return true
 		const alias = aliases.get(typeName.text)
 		if (alias === undefined || seen.has(typeName.text)) return false

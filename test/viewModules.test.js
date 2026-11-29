@@ -80,6 +80,26 @@ export { Inner } // fails
 export const Row = <M>(h: Html.H<M>) => h.li
 export const Summary = Html.component({ name: "Summary" }).make({ view: (h) => h.div })
 `,
+	// The same holds for a component made through a namespace of Effect UI's package entry.
+	"src/order/picker.ts": `import * as Ui from "@effect/ui"
+import type { Html } from "@effect/ui/html"
+
+export const Row = <M>(h: Html.H<M>) => h.li
+export const Picker = Ui.Component.make({ view: (h: Html.H<unknown>) => h.div })
+`,
+	"src/order/note.ts": `import * as UiHtml from "@effect/ui/html"
+
+export const Line = <M>(h: UiHtml.Html.H<M>) => h.p
+export const Note = UiHtml.Html.component({ name: "Note" }).make({ view: (h) => h.div })
+`,
+	// A view builder read through a namespace of the package entry makes a view module.
+	"src/view/badge.ts": `import type * as Ui from "@effect/ui"
+import type * as UiHtml from "@effect/ui/html"
+
+export const Badge = (h: Ui.View.Helper<unknown, unknown>) => h
+export const BadgeDot = (h: Ui.View.WithTags<unknown>) => h
+export const Dot = <M>(h: UiHtml.Html.H<M>) => h.span // fails
+`,
 	// A module without a view function is no view module either.
 	"src/order/format.ts": `export const formatTotal = (total: number) => total.toFixed(2)\n`,
 }
@@ -111,6 +131,11 @@ export { Card as Panel } from "./card" // [on] [off]
 	"src/order/index.ts": `export * from "./total" // [on] [off]\n`,
 	// A barrel that re-exports another barrel's view functions by name.
 	"src/shared/index.ts": `export { Button, Card as SharedCard } from "../view" // [on] [off]\n`,
+	// Two barrels that re-export each other. Each one re-exports the view module card.ts, whichever is read first.
+	"src/cycle/first/index.ts": `export * from "../second" // [on] [off]
+export * from "../../view/card" // [off]
+`,
+	"src/cycle/second/index.ts": `export * from "../first" // [on] [off]\n`,
 	"src/order/total.ts": `export const formatTotal = (total: number) => total.toFixed(2)\n`,
 	"src/page/home.ts": `import { Button, ButtonLink as Link } from "../view/button" // [on] [off]
 import * as Card from "../view/card" // [on]
@@ -124,9 +149,11 @@ import { Tone as Tones } from "../view" // [on] [off]
 import * as Order from "../order"
 import * as Shared from "../shared" // [on]
 import { SharedCard as SharedPart } from "../shared" // [on] [off]
+import * as First from "../cycle/first" // [on]
+import * as Second from "../cycle/second" // [on]
 
 export const parts = [Button, Link, Card, allTones, CardView, ButtonLink, CardPart, Views, Tones, Order, Shared]
-export const sharedParts = [SharedPart]
+export const sharedParts = [SharedPart, First, Second]
 export type Parts = Buttons.Button
 `,
 }

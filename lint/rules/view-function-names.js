@@ -1,4 +1,11 @@
-import { builderMembers, builderNames, isEffectUiSource, lastSegment, startsWithName } from "../effectUi.js"
+import {
+	builderMembers,
+	builderNames,
+	isEffectUiEntry,
+	isEffectUiSource,
+	lastSegment,
+	startsWithName,
+} from "../effectUi.js"
 import { isEffectUiFrontend, viewModuleAt } from "../project.js"
 
 /** The name an import specifier brings in, which a string literal may spell. */
@@ -6,11 +13,13 @@ const importedName = (node) => (node.type === "Identifier" ? node.name : node.va
 
 /**
  * The Effect UI imports of a module: local names of the namespaces that hold a view builder type, such as `Html` from
- * `import { Html } from "@effect/ui/html"`, and local names of the builder types imported by name.
+ * `import { Html } from "@effect/ui/html"`, local names of the builder types imported by name, and local names of the
+ * package entries imported as a namespace, such as `Ui` from `import * as Ui from "@effect/ui"`, read as `Ui.View`.
  */
 function effectUiImports(program) {
 	const namespaces = new Map()
 	const builders = new Set()
+	const entries = new Set()
 	for (const statement of program.body) {
 		if (statement.type !== "ImportDeclaration" || typeof statement.source.value !== "string") continue
 		const source = statement.source.value
@@ -19,6 +28,7 @@ function effectUiImports(program) {
 			if (specifier.type === "ImportNamespaceSpecifier") {
 				const members = builderMembers[lastSegment(source)]
 				if (members !== undefined) namespaces.set(specifier.local.name, members)
+				if (isEffectUiEntry(source)) entries.add(specifier.local.name)
 			} else if (specifier.type === "ImportSpecifier") {
 				const name = importedName(specifier.imported)
 				if (builderMembers[name] !== undefined) namespaces.set(specifier.local.name, builderMembers[name])
@@ -26,7 +36,7 @@ function effectUiImports(program) {
 			}
 		}
 	}
-	return { namespaces, builders }
+	return { namespaces, builders, entries }
 }
 
 /** The type aliases a module declares at its top, exported or not, by name. */
@@ -47,6 +57,13 @@ function objectLiteral(node) {
 }
 
 const isFunction = (node) => node?.type === "ArrowFunctionExpression" || node?.type === "FunctionExpression"
+
+/** The function a `const` holds, without `as` or `satisfies` around it, as `functionOf` in `effectUi.js` reads it. */
+function functionOf(node) {
+	let current = node
+	while (current?.type === "TSAsExpression" || current?.type === "TSSatisfiesExpression") current = current.expression
+	return isFunction(current) ? current : undefined
+}
 
 const isCapitalCase = (name) => /^[A-Z]/.test(name)
 
@@ -70,13 +87,13 @@ const rule = {
 		type: "suggestion",
 		docs: {
 			description:
-				"Name view functions in CapitalCase, like components, as Effect UI's guide says: a function whose first parameter is a view builder (`Html.H<M>`, `OpenTui.H<M>` or `View.Helper`) is `Card`, never `card` or `cardView`. An exported view function of a view module takes the module's name or starts with it, as `Button.ts` exports `Button` in Effect UI's kit. Applies only when the project's frontend is Effect UI.",
+				"Name view functions in CapitalCase, like components, as Effect UI's guide says: a function whose first parameter is a view builder (`Html.H<M>`, `OpenTui.H<M>`, `Native.H<M>`, `View.Helper` or `View.WithTags`) is `Card`, never `card` or `cardView`. An exported view function of a view module takes the module's name or starts with it, as `Button.ts` exports `Button` in Effect UI's kit. Applies only when the project's frontend is Effect UI.",
 		},
 		schema: [],
 	},
 	create(context) {
 		if (!isEffectUiFrontend) return {}
-		let imports = { namespaces: new Map(), builders: new Set() }
+		let imports = { namespaces: new Map(), builders: new Set(), entries: new Set() }
 		let aliases = new Map()
 		/** The local names of the view functions the module exports, when it is a view module, and its name. */
 		const viewModule = viewModuleAt(context.filename, context.sourceCode.text)
@@ -88,11 +105,21 @@ const rule = {
 		function isBuilderType(type, seen = new Set()) {
 			if (type?.type !== "TSTypeReference") return false
 			const typeName = type.typeName
-			if (typeName.type === "TSQualifiedName")
-				return (
-					typeName.left.type === "Identifier" &&
-					imports.namespaces.get(typeName.left.name)?.has(typeName.right.name) === true
-				)
+			if (typeName.type === "TSQualifiedName") {
+				const left = typeName.left
+				// `Ui.View.Helper`, where `Ui` is a package entry such as `@effect/ui`.
+				const isEntryMember =
+					left.type === "TSQualifiedName" &&
+					left.left.type === "Identifier" &&
+					imports.entries.has(left.left.name)
+				const members =
+					left.type === "Identifier"
+						? imports.namespaces.get(left.name)
+						: isEntryMember
+							? builderMembers[left.right.name]
+							: undefined
+				return members?.has(typeName.right.name) === true
+			}
 			if (typeName.type !== "Identifier") return false
 			if (imports.builders.has(typeName.name)) return true
 			const alias = aliases.get(typeName.name)
@@ -137,8 +164,8 @@ const rule = {
 				if (node.id != null) check(node.id, node, node.id.name)
 			},
 			VariableDeclarator(node) {
-				if (node.id.type === "Identifier" && node.parent.kind === "const" && isFunction(node.init))
-					check(node.id, node.init, node.id.name)
+				const fn = node.parent.kind === "const" ? functionOf(node.init) : undefined
+				if (node.id.type === "Identifier" && fn !== undefined) check(node.id, fn, node.id.name)
 			},
 		}
 	},

@@ -38,15 +38,19 @@ const isFrontendFile = (file) =>
 	frontendFolders.length === 0 ||
 	frontendFolders.some((folder) => folder === "." || file.startsWith(`${folder.replace(/\/$/, "")}/`))
 
+/** A file's path from the project root, with `/` between folders. */
+const relativePath = (file) => path.relative(process.cwd(), file).replaceAll("\\", "/")
+
+/** Whether a file, by its path from the project root, is the frontend's own: in a frontend folder and not a package. */
+const isOwnFrontendFile = (relative) =>
+	!relative.startsWith("..") && !relative.split("/").includes("node_modules") && isFrontendFile(relative)
+
 /**
  * The view module at `file`, an absolute path, or `undefined`. Only an Effect UI frontend has view modules, and only
  * its own files: see `viewModuleOf` in `effectUi.js`. `text` is the file's content when the caller already has it.
  */
 export function viewModuleAt(file, text) {
-	if (!isEffectUiFrontend) return undefined
-	const relative = path.relative(process.cwd(), file).replaceAll("\\", "/")
-	if (relative.startsWith("..") || relative.split("/").includes("node_modules") || !isFrontendFile(relative))
-		return undefined
+	if (!isEffectUiFrontend || !isOwnFrontendFile(relativePath(file))) return undefined
 	return viewModuleOf(file, text)
 }
 
@@ -56,25 +60,41 @@ const barrels = new Map()
  * What a barrel at `file`, an absolute path, re-exports from view modules: `modules`, the specifiers of the view
  * modules it re-exports, and `names`, each name it re-exports from one, mapped to that view module's name. It follows
  * `export *` and named re-exports, through other barrels too. `resolve` is `resolverFor(cwd)` of `resolve.js`.
- * Returns `undefined` for a view module, or a module that re-exports none.
+ * Returns `undefined` for a view module, a module outside the frontend, or a module that re-exports none.
+ *
+ * A barrel re-exported as a namespace, as `export * as Views from "../view"`, adds nothing: its view functions are read
+ * as `Views.Card`, and no rule follows them there.
  */
-export function viewReexportsAt(file, resolve, seen = new Set()) {
-	if (!isEffectUiFrontend || seen.has(file)) return undefined
-	if (barrels.has(file)) return barrels.get(file)
-	const result = collectViewReexports(file, resolve, new Set([...seen, file]))
-	barrels.set(file, result)
-	return result
+export function viewReexportsAt(file, resolve) {
+	return walkBarrel(file, resolve, []).result
 }
 
-function collectViewReexports(file, resolve, seen) {
-	if (viewModuleAt(file) !== undefined) return undefined
+/**
+ * `result` is what `viewReexportsAt` returns. `cutAt` holds the barrels in `stack`, those being walked, that a cycle
+ * led back to. The result leaves out their names, so it is cached only when no barrel but `file` itself is in it.
+ */
+function walkBarrel(file, resolve, stack) {
+	if (!isEffectUiFrontend) return { result: undefined, cutAt: new Set() }
+	if (stack.includes(file)) return { result: undefined, cutAt: new Set([file]) }
+	if (barrels.has(file)) return { result: barrels.get(file), cutAt: new Set() }
+	const { result, cutAt } = collectViewReexports(file, resolve, [...stack, file])
+	cutAt.delete(file)
+	if (cutAt.size === 0) barrels.set(file, result)
+	return { result, cutAt }
+}
+
+function collectViewReexports(file, resolve, stack) {
+	const cutAt = new Set()
+	const none = { result: undefined, cutAt }
+	if (!isOwnFrontendFile(relativePath(file)) || viewModuleAt(file) !== undefined) return none
 	let text
 	try {
 		text = fs.readFileSync(file, "utf8")
 	} catch {
-		return undefined
+		return none
 	}
-	const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, false, ts.ScriptKind.TS)
+	const kind = file.endsWith("x") ? ts.ScriptKind.TSX : ts.ScriptKind.TS
+	const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, false, kind)
 	const modules = []
 	const names = new Map()
 	for (const statement of source.statements) {
@@ -87,7 +107,12 @@ function collectViewReexports(file, resolve, seen) {
 		const clause = statement.exportClause
 		// `export * as Home from "./home"` of another barrel re-exports a namespace, not view functions.
 		if (viewModule === undefined && clause !== undefined && ts.isNamespaceExport(clause)) continue
-		const inner = viewModule === undefined ? viewReexportsAt(target.file, resolve, seen) : undefined
+		let inner
+		if (viewModule === undefined) {
+			const walked = walkBarrel(target.file, resolve, stack)
+			for (const barrel of walked.cutAt) cutAt.add(barrel)
+			inner = walked.result
+		}
 		if (viewModule === undefined && inner === undefined) continue
 		modules.push(...(viewModule === undefined ? inner.modules : [specifier]))
 		/** The view module each name of the target comes from. */
@@ -102,5 +127,5 @@ function collectViewReexports(file, resolve, seen) {
 				if (module !== undefined) names.set(element.name.text, module)
 			}
 	}
-	return modules.length === 0 ? undefined : { modules, names }
+	return { result: modules.length === 0 ? undefined : { modules, names }, cutAt }
 }
