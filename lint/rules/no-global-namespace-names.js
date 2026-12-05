@@ -1,28 +1,4 @@
-const globals = new Set([
-	"Array",
-	"BigInt",
-	"Boolean",
-	"Date",
-	"Error",
-	"Function",
-	"Intl",
-	"JSON",
-	"Map",
-	"Math",
-	"Number",
-	"Object",
-	"Promise",
-	"Proxy",
-	"Record",
-	"Reflect",
-	"RegExp",
-	"Set",
-	"String",
-	"Symbol",
-	"URL",
-	"WeakMap",
-	"WeakSet",
-])
+import { globalNames as globals } from "../moduleNames.js"
 
 /** Effect's own modules shadow globals on purpose (Array, Record, String). */
 const isEffectModule = (source) => source === "effect" || source.startsWith("effect/") || source.startsWith("@effect/")

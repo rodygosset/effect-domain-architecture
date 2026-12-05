@@ -20,7 +20,10 @@
 		"src/ordering/application/Billing.ts": ["effect-domain/prefer-namespace-imports"],
 		"src/ordering/contract/index.ts": ["effect-domain/prefer-namespace-imports"],
 		"src/ordering/index.ts": ["effect-domain/no-banned-names"],
-		"src/ordering/infrastructure/OrderingLayer.ts": ["effect-domain/no-banned-names"]
+		"src/ordering/infrastructure/OrderingLayer.ts": [
+			"effect-domain/no-banned-names",
+			"effect-domain/prefer-namespace-imports"
+		]
 	},
 	"program": {
 		"src/ordering/application/Checkout.ts": ["predicate-names"],

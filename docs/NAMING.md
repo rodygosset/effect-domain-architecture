@@ -19,8 +19,8 @@ export class Service extends Context.Service<Service, Shape>()("@acme/ordering/a
 }) {}
 
 export const layerNoDeps = Layer.effect(Service, Service.make)
-export const layer = layerNoDeps.pipe(Layer.provide(PostgresStore.layer))
-export const layerDemo = layerNoDeps.pipe(Layer.provide(DemoStore.layer(demoOrders)))
+export const layer = layerNoDeps.pipe(Layer.provide(PostgresOrderStore.layer))
+export const layerDemo = layerNoDeps.pipe(Layer.provide(DemoOrderStore.layer(demoOrders)))
 ```
 
 ```ts
@@ -56,7 +56,7 @@ Anything that is or returns a `Layer` starts with `layer`. A module's default la
 | What it provides                         | `layerSessionCookie`, `layerClient` |
 | What it leaves out                       | `layerNoDeps`, for tests to provide |
 
-A suffix that says none of these, such as `layerWithSessions`, leaves the reader to guess. An adapter module exports its own `layer`, read as `PostgresStore.layer`. A module of layers is named for what it puts together, and so is its namespace: callers read `Orders.layer`, not `OrdersLayer.layer`. Never `Live`, `LiveLayer`, `DemoLayer`, or `postgresLayer`. Lint (`no-banned-names`) rejects a binding or namespace named `Live` or ending in `Layer`, and check-naming rejects a context module named `*Layer.ts`.
+A suffix that says none of these, such as `layerWithSessions`, leaves the reader to guess. An adapter module exports its own `layer`, read as `PostgresOrderStore.layer`. A module of layers is named for what it puts together, and so is its namespace: callers read `Orders.layer`, not `OrdersLayer.layer`. Never `Live`, `LiveLayer`, `DemoLayer`, or `postgresLayer`. Lint (`no-banned-names`) rejects a binding or namespace named `Live` or ending in `Layer`, and check-naming rejects a context module named `*Layer.ts`.
 
 ## Groups and clients
 
@@ -179,7 +179,7 @@ A function is a view function when its first parameter is typed as an Effect UI 
 
 ### Name a view module's exports for the module
 
-A view module is a module of the frontend that exports at least one view function and makes no component. Its name is its file's base name in PascalCase, so `orderRow.ts` is `OrderRow`. When another module of the package has the same file name, its name puts its folder's name first, as [Read a shared file name with its folder](#read-a-shared-file-name-with-its-folder) says, and its exports may carry either name. Every export of a view module carries that name, the way Effect UI's kit names its own. Its `Button.ts` exports `Button` and `ButtonProps`, and its `Dialog.ts` exports `DialogTrigger`. Callers import these names as they are, and each one still says which module it comes from.
+A view module is a module of the frontend that exports at least one view function and makes no component. Its name is its file's base name in PascalCase, so `orderRow.ts` is `OrderRow`. Its exports may also carry its folder's name in front, as `InventoryRow` in `inventory/row.ts`. Every export of a view module carries that name, the way Effect UI's kit names its own. Its `Button.ts` exports `Button` and `ButtonProps`, and its `Dialog.ts` exports `DialogTrigger`. Callers import these names as they are, and each one still says which module it comes from.
 
 | Export of `orderRow.ts`           | Name                                               | Example                                     |
 | --------------------------------- | -------------------------------------------------- | ------------------------------------------- |
@@ -249,7 +249,7 @@ const program = Effect.gen(function* () {
 })
 ```
 
-Lint's `prefer-namespace-imports` rejects `import { X as Y }` and `export { X as Y } from` when the module is the project's own: a relative path, a `#` import from `package.json`, a `paths` alias of `tsconfig.json`, or a workspace package. It also rejects `Service` or `Shape` imported by name, renamed or not. A view module of an Effect UI frontend is imported by name instead, as [Import a view module by name](#import-a-view-module-by-name) says. A package from `node_modules` may still be renamed, because a library such as a component kit is often read by name: `import { Menu as KitMenu } from "@acme/ui-kit"` beside the app's own `Menu`. `import { default as Order }` reads a default export, so the rule skips it.
+Lint's `prefer-namespace-imports` rejects `import { X as Y }` and `export { X as Y } from` when the module is the project's own: a relative path, a `#` import from `package.json`, a `paths` alias of `tsconfig.json`, or a workspace package. It also rejects `Service` or `Shape` imported by name, renamed or not. A view module of an Effect UI frontend is imported by name instead, as [Import a view module by name](#import-a-view-module-by-name) says. A package from `node_modules` may still be renamed, because a library such as a component kit is often read by name: `import { Menu as KitMenu } from "@acme/ui-kit"` beside the app's own `Menu`. `import { default as Order }` reads a default export, so the rule skips it. [Read a module by its own name](#read-a-module-by-its-own-name) says which name a namespace takes.
 
 ## Files
 
@@ -283,12 +283,12 @@ Name a module of related functions for what they produce or do, never for a bare
 
 ### Never repeat the folder's name in a file's name
 
-A camelCase file never starts with its folder's name. The folder already says it, and callers read the module with its folder's name, as the next section shows.
+A camelCase file never starts with its folder's name. The folder already says it, and a file that imports two modules of one name reads each with its folder's name, as [Read a module by its own name](#read-a-module-by-its-own-name) shows.
 
 | Don't write                     | Write                  | Callers read it as |
 | ------------------------------- | ---------------------- | ------------------ |
-| `inventory/inventoryQueries.ts` | `inventory/queries.ts` | `InventoryQueries` |
-| `quality/qualityCsv.ts`         | `quality/csv.ts`       | `QualityCsv`       |
+| `inventory/inventoryQueries.ts` | `inventory/queries.ts` | `Queries`          |
+| `quality/qualityCsv.ts`         | `quality/csv.ts`       | `Csv`              |
 | `api/apiError.ts`               | `api/error.ts`         | `ApiError`         |
 
 The check compares whole camelCase words, so `orders/orderLines.ts` passes, because `order` is not `orders`. A test takes the new name with its module: `inventoryQueries.scene.test.ts` becomes `queries.scene.test.ts`. Two kinds of file keep the folder's words:
@@ -306,32 +306,44 @@ A camelCase file never takes its folder's whole name. The folder names the modul
 | --------------------------------------- | --------------------------------------- | ------------------ |
 | `inventory/partSheet/partSheet.ts`      | `inventory/partSheet/component.ts`      | `PartSheet`        |
 | `inventory/partSheet/partSheet.test.ts` | `inventory/partSheet/component.test.ts` |                    |
-| `home/home.ts`, a module of queries     | `home/queries.ts`                       | `HomeQueries`      |
+| `home/home.ts`, a module of queries     | `home/queries.ts`                       | `Queries`          |
 
 `effect-domain check-naming` fails a camelCase file whose name, up to its first dot, is its folder's name, and its tests: `partSheet/partSheet.scene.test.ts` becomes `partSheet/scene.test.ts`.
 
-### Read a shared file name with its folder
+### Read a module by its own name
 
-A module's namespace is its file's name in PascalCase, so `partCsv.ts` is `PartCsv`. When another module of the same package has the same file name, the file name alone could be either, so the namespace puts the folder's name first.
-
-```ts
-import * as CatalogQueries from "#app/catalog/queries"
-import * as InventoryQueries from "#app/inventory/queries"
-```
-
-A `component.ts` reads as its folder's name, so `teamSheet/component.ts` is `TeamSheet`. Its folder's `index.ts` re-exports it under that name, and a module that imports the folder without an `index.ts` imports the file by path:
+A namespace import takes its module's own name: its file's name in PascalCase, or its folder's for a `component.ts` or an `index.ts`. `api/client.ts` is `Client`, and `teamSheet/component.ts` is `TeamSheet`.
 
 ```ts
-// inventory/stockNameDialog/index.ts
-export * as StockNameDialog from "./component"
-
-// accessPage/component.ts
+import * as Client from "./client"
 import * as TeamSheet from "./teamSheet/component"
 ```
 
-When another folder of the package has the same name, a `component.ts` takes the name of the folder above too: `catalog/deleteDialog/component.ts` reads as `CatalogDeleteDialog` when `inventory/deleteDialog/component.ts` exists. Its exports repeat neither name: `StockNameDialog.Model` and `StockNameDialog.Component`, never `StockNameDialog.StockNameDialogModel`. A PascalCase file always reads as its own name, so `Order.ts` stays `Order`.
+When two imports of one file would read as the same name, each takes its parent folder's name in front. So does a module whose own name is a JavaScript global, as `api/error.ts` reads as `ApiError`, and an adapter, which shares its port's name, as `PostgresOrderStore` ([below](#name-ports-and-adapters-alike-and-the-folder-for-the-technology)). Nothing else does.
 
-The checks accept either name and suggest the folder's name first when the file name is shared. `prefer-namespace-imports` writes `import * as InventoryQueries from "#app/inventory/queries"` in its message, and check-program does the same for `concept-namespace`. `module-prefix` rejects an export that repeats either name, such as `InventoryQueries.inventoryQueriesFor` or `InventoryQueries.queriesFor`. `view-module-names` accepts `InventoryRow` and `Row` as the main view function of `inventory/row.ts`.
+```ts
+import * as InventoryQueries from "#app/inventory/queries"
+import * as QualityQueries from "#app/quality/queries"
+```
+
+A barrel exports a namespace by its module's own name, and callers import it by that name:
+
+```ts
+// catalog/deleteDialog/index.ts
+export * as DeleteDialog from "./component"
+
+// a caller
+import { DeleteDialog } from "#app/catalog/deleteDialog"
+```
+
+A file that needs two barrels' `DeleteDialog` imports each through its `component.ts`, named with its folder. check-program counts a slice's `component.ts` as public, like its `index.ts`.
+
+```ts
+import * as CatalogDeleteDialog from "#app/catalog/deleteDialog/component"
+import * as InventoryDeleteDialog from "#app/inventory/deleteDialog/component"
+```
+
+Each import has one right name. `prefer-namespace-imports` and check-program's `concept-namespace` reject `import * as ApiClient from "./client"` when no other import reads as `Client`, reject `import * as Queries` beside another `Queries`, and give the right line in their message. The same goes for `export * as`. A module's exports repeat neither its own name nor its name with its folder: `module-prefix` rejects `Queries.queriesFor`, `Queries.inventoryQueriesFor` and `StockNameDialog.StockNameDialogModel`. A PascalCase file reads as its own name, so `Order.ts` is `Order`.
 
 ### Never name a folder like a file beside it
 
@@ -343,7 +355,7 @@ The checks accept either name and suggest the folder's name first when the file 
 
 ### Give each module in a package its own name
 
-Two modules in one package never read as the same name. A camelCase module reads with its folder's name, as the section above says, so `inventory/queries.ts` and `catalog/queries.ts` are `InventoryQueries` and `CatalogQueries` and may both exist. `inventory/partSearch.ts` and `inventoryPart/search.ts` both read as `InventoryPartSearch`, and `effect-domain check-naming` fails them. Each `component.ts` reads as its folder, so `catalog/deleteDialog/component.ts` and `inventory/deleteDialog/component.ts` are told apart the same way. A PascalCase file reads as its own name, so two `Order.ts` files in one package fail. Ports and their adapters repeat on purpose (below), and so do the role files of a frontend program split by role: `model.ts`, `message.ts`, `update.ts`, `view.ts`, `command.ts` or `commands.ts`, `query.ts` for its queries, `mutation.ts` for the saves it sends, `form.ts` for its form, `program.ts` for the code that wires it to its runtime, and `subscription.ts` or `subscriptions.ts`. Each frontend slice repeats its `client.ts`, `atoms.ts` and `runtime.ts`.
+Two modules in one package never read as the same name. The check counts a camelCase module's folder, so `inventory/queries.ts` and `catalog/queries.ts` are `InventoryQueries` and `CatalogQueries` and may both exist. `inventory/partSearch.ts` and `inventoryPart/search.ts` both read as `InventoryPartSearch`, and `effect-domain check-naming` fails them. Each `component.ts` reads as its folder, so `catalog/deleteDialog/component.ts` and `inventory/deleteDialog/component.ts` are told apart the same way. A PascalCase file reads as its own name, so two `Order.ts` files in one package fail. Ports and their adapters repeat on purpose (below), and so do the role files of a frontend program split by role: `model.ts`, `message.ts`, `update.ts`, `view.ts`, `command.ts` or `commands.ts`, `query.ts` for its queries, `mutation.ts` for the saves it sends, `form.ts` for its form, `program.ts` for the code that wires it to its runtime, and `subscription.ts` or `subscriptions.ts`. Each frontend slice repeats its `client.ts`, `atoms.ts` and `runtime.ts`.
 
 ### Give a component with tests its own folder
 
@@ -375,7 +387,7 @@ infrastructure/Postgres/OrderStore.ts     the Postgres adapter
 infrastructure/Demo/OrderStore.ts         the in-memory adapter
 ```
 
-Consumers alias an adapter module by its technology: `import * as PostgresStore from "../infrastructure/Postgres/OrderStore"`.
+An adapter shares its port's name, so its namespace always puts the technology folder's name first: `import * as PostgresOrderStore from "../infrastructure/Postgres/OrderStore"`. `prefer-namespace-imports` asks for that name even when the file imports no port of the same name.
 
 ### Scripts, fixtures, and translations
 

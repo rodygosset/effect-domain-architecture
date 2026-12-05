@@ -125,7 +125,7 @@ export const Card = <M>(h: Html.H<M>) => h.section
 	"src/view/index.ts": `export * from "./button" // [off]
 export { Card } from "./card"
 export * as Tone from "./tone"
-export * as CardModule from "./card" // [on]
+export * as CardModule from "./card" // [on] [off]
 export { Card as Panel } from "./card" // [on] [off]
 `,
 	"src/order/index.ts": `export * from "./total" // [on] [off]\n`,
@@ -139,12 +139,12 @@ export * from "../../view/card" // [off]
 	"src/order/total.ts": `export const formatTotal = (total: number) => total.toFixed(2)\n`,
 	"src/page/home.ts": `import { Button, ButtonLink as Link } from "../view/button" // [on] [off]
 import * as Card from "../view/card" // [on]
-import type * as Buttons from "../view/button" // [on]
+import type * as Buttons from "../view/button" // [on] [off]
 import { tones as allTones } from "../view/tone" // [on] [off]
 import { Card as CardView } from "../view" // [on] [off]
 import { ButtonLink } from "../view"
 import { Card as CardPart } from "#view/card" // [on] [off]
-import * as Views from "../view" // [on]
+import * as Views from "../view" // [on] [off]
 import { Tone as Tones } from "../view" // [on] [off]
 import * as Order from "../order"
 import * as Shared from "../shared" // [on]

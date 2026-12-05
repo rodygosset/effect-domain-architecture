@@ -12,7 +12,7 @@ import { Effect, FileSystem, Path, Schema } from "effect"
 import { loadConfig } from "../config.js"
 import { isEffectUiProject, makesComponent } from "../lint/effectUi.js"
 import { globMatcher, rootOf, scanGlob } from "../lint/glob.js"
-import { moduleStemOf, namespaceOf, qualifiedNameOf, startsWithWords } from "../lint/moduleNames.js"
+import { fileNameOf, moduleStemOf, qualifiedNameOf, startsWithWords } from "../lint/moduleNames.js"
 
 /** The project's `architecture.config.ts`. */
 const layout = await loadConfig()
@@ -259,7 +259,7 @@ const program = Effect.gen(function* () {
 		if (renamed !== undefined) {
 			const folder = file.slice(0, file.lastIndexOf("/"))
 			problems.push(
-				`${file}: the file repeats its folder's name. Name it ${folder}/${renamed}, which callers read with its folder, as ${qualifiedNameOf(`${folder}/${moduleStemOf(renamed)}.ts`, rootOf(layout.sourceRoots, file))}.`
+				`${file}: the file repeats its folder's name. Name it ${folder}/${renamed}, which callers read as ${fileNameOf(`${folder}/${moduleStemOf(renamed)}.ts`)}, or as ${qualifiedNameOf(`${folder}/${moduleStemOf(renamed)}.ts`, rootOf(layout.sourceRoots, file))} beside another import of that name.`
 			)
 		}
 		if (!frameworkFiles.has(file) && isNamedLikeFolder(file)) {
@@ -272,17 +272,7 @@ const program = Effect.gen(function* () {
 			const isTest = /\.test\.[cm]?[jt]sx?$/.test(file)
 			const tested = [`${folder}/${module}.ts`, `${folder}/${module}.tsx`].find((each) => files.includes(each))
 			const makesOne = tested !== undefined && (yield* isComponent(tested))
-			// The namespace it reads as once each file named like its folder is renamed: catalog/deleteDialog/component.ts
-			// reads as CatalogDeleteDialog when inventory/deleteDialog/ is a component's folder too.
-			const owner = rootOf(layout.sourceRoots, file)
-			const renamedFiles = files
-				.filter((each) => rootOf(layout.sourceRoots, each) === owner)
-				.map((each) =>
-					isNamedLikeFolder(each) && !/\.test\./.test(each)
-						? `${each.slice(0, each.lastIndexOf("/"))}/component.ts`
-						: each
-				)
-			const component = namespaceOf(`${folder}/component.ts`, owner, renamedFiles)
+			const component = fileNameOf(`${folder}/component.ts`)
 			if (isTest && componentTestKinds.has(kind))
 				problems.push(`${file}: the test repeats its folder's name. Name it ${folder}/${kind}.test.ts.`)
 			else if (isTest)
@@ -295,7 +285,7 @@ const program = Effect.gen(function* () {
 				problems.push(
 					makesOne
 						? `${file}: the file repeats its folder's name. It makes the component its folder names, so name it ${folder}/component.ts, which callers read as ${component}.`
-						: `${file}: the file repeats its folder's name. Name it for what it provides, as queries.ts for a module of queries, which callers read with its folder.`
+						: `${file}: the file repeats its folder's name. Name it for what it provides, as queries.ts for a module of queries.`
 				)
 		}
 		if (/(Layer|Live)$/.test(name) && layout.contexts.some((folder) => file.startsWith(`${folder}/`)))

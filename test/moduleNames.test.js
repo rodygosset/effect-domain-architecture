@@ -136,8 +136,8 @@ const namingFiles = {
 }
 const namingRoot = write("naming", namingFiles)
 const problems = naming(namingRoot)
-const repeats = (file, renamed, namespace) =>
-	`${file}: the file repeats its folder's name. Name it ${renamed}, which callers read with its folder, as ${namespace}.`
+const repeats = (file, renamed, own, namespace) =>
+	`${file}: the file repeats its folder's name. Name it ${renamed}, which callers read as ${own}, or as ${namespace} beside another import of that name.`
 const moves = (file, folder, target) =>
 	`${file}: a component with Scene, Story or Play tests lives in a folder named for it. Move it to ${folder}/${target}/component.ts, export it from ${folder}/${target}/index.ts, and name its tests in that folder scene.test.ts, story.test.ts and play.test.ts.`
 assert.deepEqual(
@@ -146,24 +146,35 @@ assert.deepEqual(
 		repeats(
 			"src/catalog/catalogDeleteDialog.story.test.ts",
 			"src/catalog/deleteDialog.story.test.ts",
+			"DeleteDialog",
 			"CatalogDeleteDialog"
 		),
-		repeats("src/catalog/catalogDeleteDialog.ts", "src/catalog/deleteDialog.ts", "CatalogDeleteDialog"),
+		repeats(
+			"src/catalog/catalogDeleteDialog.ts",
+			"src/catalog/deleteDialog.ts",
+			"DeleteDialog",
+			"CatalogDeleteDialog"
+		),
 		moves("src/catalog/catalogDeleteDialog.ts", "src/catalog", "deleteDialog"),
 		moves("src/catalog/elementPicker.ts", "src/catalog", "elementPicker"),
-		repeats("src/inventory/inventoryQueries.test.ts", "src/inventory/queries.test.ts", "InventoryQueries"),
-		repeats("src/inventory/inventoryQueries.ts", "src/inventory/queries.ts", "InventoryQueries"),
+		repeats(
+			"src/inventory/inventoryQueries.test.ts",
+			"src/inventory/queries.test.ts",
+			"Queries",
+			"InventoryQueries"
+		),
+		repeats("src/inventory/inventoryQueries.ts", "src/inventory/queries.ts", "Queries", "InventoryQueries"),
 		'src/inventory/partSearch.ts, src/inventoryPart/search.ts: two modules read as "InventoryPartSearch" in one package, counting a camelCase file\'s folder. Name each for what it holds.',
-		repeats("src/preventive/preventiveQueries.ts", "src/preventive/queries.ts", "PreventiveQueries"),
-		repeats("src/quality/qualityCsv.ts", "src/quality/csv.ts", "QualityCsv"),
+		repeats("src/preventive/preventiveQueries.ts", "src/preventive/queries.ts", "Queries", "PreventiveQueries"),
+		repeats("src/quality/qualityCsv.ts", "src/quality/csv.ts", "Csv", "QualityCsv"),
 		"src/themeSheet/themeSheet.play.test.ts: the test repeats its folder's name. Name it src/themeSheet/play.test.ts.",
 		"src/partSheet/component.scene.test.ts: the component's folder already names it. Name the test src/partSheet/scene.test.ts.",
 		"src/lonely/scene.test.ts: a test sits beside the module it tests, as scene.ts. Name it for that module.",
-		"src/catalog/movementDialog/movementDialog.ts: the file repeats its folder's name. It makes the component its folder names, so name it src/catalog/movementDialog/component.ts, which callers read as CatalogMovementDialog.",
-		"src/inventory/movementDialog/movementDialog.ts: the file repeats its folder's name. It makes the component its folder names, so name it src/inventory/movementDialog/component.ts, which callers read as InventoryMovementDialog.",
+		"src/catalog/movementDialog/movementDialog.ts: the file repeats its folder's name. It makes the component its folder names, so name it src/catalog/movementDialog/component.ts, which callers read as MovementDialog.",
+		"src/inventory/movementDialog/movementDialog.ts: the file repeats its folder's name. It makes the component its folder names, so name it src/inventory/movementDialog/component.ts, which callers read as MovementDialog.",
 		"src/stockNameDialog/stockNameDialog.ts: the file repeats its folder's name. It makes the component its folder names, so name it src/stockNameDialog/component.ts, which callers read as StockNameDialog.",
 		"src/stockNameDialog/stockNameDialog.test.ts: the test repeats its folder's name. Name it src/stockNameDialog/component.test.ts, beside src/stockNameDialog/component.ts.",
-		"src/rows/rows.ts: the file repeats its folder's name. Name it for what it provides, as queries.ts for a module of queries, which callers read with its folder.",
+		"src/rows/rows.ts: the file repeats its folder's name. Name it for what it provides, as queries.ts for a module of queries.",
 		"src/rows/rows.test.ts: the test repeats its folder's name. Name it for the module it tests, once that module is named for what it provides.",
 	].sort(),
 	"check-naming"
@@ -179,34 +190,80 @@ assert.deepEqual(
 )
 assert.ok(
 	naming(namingRoot).includes(
-		"src/stockNameDialog/stockNameDialog.ts: the file repeats its folder's name. Name it for what it provides, as queries.ts for a module of queries, which callers read with its folder."
+		"src/stockNameDialog/stockNameDialog.ts: the file repeats its folder's name. Name it for what it provides, as queries.ts for a module of queries."
 	),
 	"check-naming without Effect UI names a file for what it provides"
 )
 
-// Lint: a namespace takes its folder's name when another module of the package shares its file name.
+// Lint: a namespace import takes its module's own name, and its folder's name in front only when another import of
+// the same file reads as that name.
 const imports = {
 	"package.json": JSON.stringify({ ...JSON.parse(effectUiPackage), imports: { "#app/*": "./src/*.ts" } }),
 	"architecture.config.ts": `export default { sourceRoots: ["src"], frontend: { app: "src" } }\n`,
+	"src/api/client.ts": helper,
 	"src/inventory/queries.ts": helper,
 	"src/catalog/queries.ts": helper,
-	"src/inventory/partCsv.ts": helper,
-	// A component.ts reads as its folder's name, and with the folder above when another folder shares that name.
+	"src/quality/csv.ts": helper,
+	"src/csvKit.ts": `export const Csv = 1\n`,
 	"src/access/teamSheet/component.ts": helper,
-	"src/inventory/deleteDialog/component.ts": helper,
 	"src/catalog/deleteDialog/component.ts": helper,
-	"src/page.ts": `import { byId as inventoryById } from "#app/inventory/queries"
-import { all as allParts } from "./inventory/partCsv"
-import { byId as teamById } from "./access/teamSheet/component"
-import { all as allDeleted } from "#app/inventory/deleteDialog/component"
+	"src/catalog/deleteDialog/index.ts": `export * as DeleteDialog from "./component"\n`,
+	"src/inventory/deleteDialog/component.ts": helper,
+	"src/inventory/deleteDialog/index.ts": `export * as DeleteDialog from "./component"\n`,
+	// A barrel exports a namespace by its module's own name.
+	"src/stock/deleteDialog/component.ts": helper,
+	"src/stock/deleteDialog/index.ts": `export * as StockDeleteDialog from "./component"\n`,
+	// No other import reads as Client, so the folder's name adds nothing.
+	"src/clientPage.ts": `import * as ApiClient from "#app/api/client"\n\nexport const used = [ApiClient]\n`,
+	"src/api/error.ts": helper,
+	// An adapter shares its port's name, so its technology folder always comes first.
+	"src/ordering/application/OrderStore.ts": helper,
+	"src/ordering/infrastructure/Postgres/OrderStore.ts": helper,
+	"src/ordering/infrastructure/Ordering.ts": `import * as OrderStore from "../application/OrderStore"
+import * as PostgresOrderStore from "./Postgres/OrderStore"
 
-export const used = [inventoryById, allParts, teamById, allDeleted]
+export const used = [OrderStore, PostgresOrderStore]
 `,
-	// A view module in component.ts names its exports for its folder.
-	"src/badge/component.ts": `import type { Html } from "@effect/ui/html"
+	"src/ordering/infrastructure/Seed.ts": `import * as OrderStore from "./Postgres/OrderStore"\n\nexport const used = [OrderStore]\n`,
+	// A module named like a JavaScript global takes its folder's name.
+	"src/plainPage.ts": `import * as Client from "#app/api/client"
+import * as Csv from "./quality/csv"
+import * as ApiError from "./api/error"
 
-export const Badge = <M>(h: Html.H<M>) => h.span
-export const Count = <M>(h: Html.H<M>) => h.span
+export const used = [Client, Csv, ApiError]
+`,
+	// Two imports read as Queries, so each takes its folder's name. Csv collides with an import by name.
+	"src/queriesPage.ts": `import * as InventoryQueries from "#app/inventory/queries"
+import * as Queries from "./catalog/queries"
+import * as QualityCsv from "./quality/csv"
+import { Csv } from "./csvKit"
+
+export const used = [InventoryQueries, Queries, QualityCsv, Csv]
+`,
+	// A renamed member gets the namespace this file would give its module.
+	"src/renamePage.ts": `import { byId as inventoryById } from "#app/inventory/queries"
+import { byId as teamById } from "./access/teamSheet/component"
+
+export const used = [inventoryById, teamById]
+`,
+	// Two barrels export a DeleteDialog: the second comes in through its component.ts, named with its folder.
+	"src/dialogsPage.ts": `import { DeleteDialog } from "./catalog/deleteDialog"
+import { DeleteDialog as InventoryDeleteDialog } from "./inventory/deleteDialog"
+import { DeleteDialog as Dialog } from "./catalog/deleteDialog"
+
+export const used = [DeleteDialog, InventoryDeleteDialog, Dialog]
+`,
+	// A barrel reads as its folder's name, with the folder above beside another barrel of that name.
+	"src/barrelsPage.ts": `import * as CatalogDeleteDialog from "./catalog/deleteDialog"
+import * as InventoryDeleteDialog from "./inventory/deleteDialog"
+
+export const used = [CatalogDeleteDialog, InventoryDeleteDialog]
+`,
+	"src/barrelPage.ts": `import * as CatalogDeleteDialog from "./catalog/deleteDialog"\n\nexport const used = [CatalogDeleteDialog]\n`,
+	"src/dialogsByPath.ts": `import * as CatalogDeleteDialog from "./catalog/deleteDialog/component"
+import * as InventoryDeleteDialog from "./inventory/deleteDialog/component"
+
+export const used = [CatalogDeleteDialog, InventoryDeleteDialog]
 `,
 	// A view module may name its exports for its file or for its folder and file.
 	"src/inventory/row.ts": `import type { Html } from "@effect/ui/html"
@@ -216,44 +273,84 @@ export const RowTotal = <M>(h: Html.H<M>) => h.span
 export type InventoryRowTone = "Neutral"
 export const Total = <M>(h: Html.H<M>) => h.span
 `,
-	"src/catalog/row.ts": `import type { Html } from "@effect/ui/html"
+	// A view module in component.ts names its exports for its folder.
+	"src/badge/component.ts": `import type { Html } from "@effect/ui/html"
 
-export const CatalogRow = <M>(h: Html.H<M>) => h.li
+export const Badge = <M>(h: Html.H<M>) => h.span
+export const Count = <M>(h: Html.H<M>) => h.span
 `,
 }
 const importsRoot = write("imports", imports)
 assert.deepEqual(
 	lint(importsRoot, ["prefer-namespace-imports", "view-module-names"]),
 	[
-		'src/page.ts:1 prefer-namespace-imports: Do not rename byId as inventoryById on import. Read the module as a namespace: import * as InventoryQueries from "#app/inventory/queries", then InventoryQueries.byId. See docs/NAMING.md, Namespaces.',
-		'src/page.ts:2 prefer-namespace-imports: Do not rename all as allParts on import. Read the module as a namespace: import * as PartCsv from "./inventory/partCsv", then PartCsv.all. See docs/NAMING.md, Namespaces.',
-		'src/page.ts:3 prefer-namespace-imports: Do not rename byId as teamById on import. Read the module as a namespace: import * as TeamSheet from "./access/teamSheet/component", then TeamSheet.byId. See docs/NAMING.md, Namespaces.',
-		'src/page.ts:4 prefer-namespace-imports: Do not rename all as allDeleted on import. Read the module as a namespace: import * as InventoryDeleteDialog from "#app/inventory/deleteDialog/component", then InventoryDeleteDialog.all. See docs/NAMING.md, Namespaces.',
+		'src/barrelPage.ts:1 prefer-namespace-imports: No other import of this file reads as DeleteDialog, so the folder\'s name adds nothing: import * as DeleteDialog from "./catalog/deleteDialog". See docs/NAMING.md, Namespaces.',
+		'src/ordering/infrastructure/Seed.ts:1 prefer-namespace-imports: A namespace takes its module\'s name: import * as PostgresOrderStore from "./Postgres/OrderStore". See docs/NAMING.md, Namespaces.',
+		'src/clientPage.ts:1 prefer-namespace-imports: No other import of this file reads as Client, so the folder\'s name adds nothing: import * as Client from "#app/api/client". See docs/NAMING.md, Namespaces.',
+		'src/queriesPage.ts:2 prefer-namespace-imports: Another import of this file reads as Queries, so this one takes its folder\'s name too: import * as CatalogQueries from "./catalog/queries". See docs/NAMING.md, Namespaces.',
+		'src/stock/deleteDialog/index.ts:1 prefer-namespace-imports: No other export of this file reads as DeleteDialog, so the folder\'s name adds nothing: export * as DeleteDialog from "./component". See docs/NAMING.md, Namespaces.',
+		'src/renamePage.ts:1 prefer-namespace-imports: Do not rename byId as inventoryById on import. Read the module as a namespace: import * as Queries from "#app/inventory/queries", then Queries.byId. See docs/NAMING.md, Namespaces.',
+		'src/renamePage.ts:2 prefer-namespace-imports: Do not rename byId as teamById on import. Read the module as a namespace: import * as TeamSheet from "./access/teamSheet/component", then TeamSheet.byId. See docs/NAMING.md, Namespaces.',
+		'src/dialogsPage.ts:2 prefer-namespace-imports: Do not rename DeleteDialog as InventoryDeleteDialog on import. Another import of this file reads as DeleteDialog, so read this one through its module, named with its folder: import * as InventoryDeleteDialog from "./inventory/deleteDialog/component". See docs/NAMING.md, Namespaces.',
+		'src/dialogsPage.ts:3 prefer-namespace-imports: Do not rename DeleteDialog as Dialog on import. Another import of this file reads as DeleteDialog, so read this one through its module, named with its folder: import * as CatalogDeleteDialog from "./catalog/deleteDialog/component". See docs/NAMING.md, Namespaces.',
 		"src/badge/component.ts:4 view-module-names: Count is a view function this view module exports. Effect UI's kit names a module's main view function after the module and starts each other one with it: Button.ts exports Button, and Dialog.ts exports DialogTrigger. Name it Badge if it is this module's main view function, or BadgeCount. See docs/NAMING.md, View functions.",
-		"src/inventory/row.ts:6 view-module-names: Total is a view function this view module exports. Effect UI's kit names a module's main view function after the module and starts each other one with it: Button.ts exports Button, and Dialog.ts exports DialogTrigger. Name it InventoryRow if it is this module's main view function, or InventoryRowTotal. See docs/NAMING.md, View functions.",
+		"src/inventory/row.ts:6 view-module-names: Total is a view function this view module exports. Effect UI's kit names a module's main view function after the module and starts each other one with it: Button.ts exports Button, and Dialog.ts exports DialogTrigger. Name it Row if it is this module's main view function, or RowTotal. See docs/NAMING.md, View functions.",
 	].sort(),
 	"lint"
+)
+// A renamed barrel member that collides with nothing is imported by its own name.
+fs.writeFileSync(
+	path.join(importsRoot, "src/dialogsPage.ts"),
+	`import { DeleteDialog as Dialog } from "./catalog/deleteDialog"\n\nexport const used = [Dialog]\n`
+)
+assert.deepEqual(
+	lint(importsRoot, ["prefer-namespace-imports"]).filter((finding) => finding.startsWith("src/dialogsPage.ts")),
+	[
+		'src/dialogsPage.ts:1 prefer-namespace-imports: Do not rename DeleteDialog as Dialog on import. Import it by its own name: import { DeleteDialog } from "./catalog/deleteDialog". See docs/NAMING.md, Namespaces.',
+	],
+	"lint, a renamed barrel member"
 )
 
 // A view module in component.ts reads as its folder.
 assert.equal(moduleNameOf("src/teamSheet/component.ts"), "TeamSheet", "moduleNameOf")
 
-// check-program: a namespace module's exports repeat neither of its names, and the namespace it suggests takes the
-// folder when the file name is shared.
+// check-program: a namespace module's exports repeat neither of its names, the namespace it asks for takes the folder
+// only beside another import of the same name, and a component folder's component.ts may be imported by path.
 const programFiles = {
 	"architecture.config.ts": `export default {
 	sourceRoots: ["src"],
 	frontend: {
 		app: "src",
-		namespaceModules: ["src/inventory/queries.ts", "src/catalog/queries.ts", "src/stockNameDialog/component.ts"],
+		namespaceModules: [
+			"src/inventory/queries.ts",
+			"src/catalog/queries.ts",
+			"src/stockNameDialog/component.ts",
+			"src/api/client.ts",
+		],
 	},
 }
 `,
-	// component.ts reads as its folder: StockNameDialogModel repeats it, Component and ComponentProps do not.
-	"src/stockNameDialog/component.ts": `export const stockNameDialogModel = 1\nexport const Component = 2\nexport const ComponentProps = 3\n`,
 	"src/inventory/queries.ts": `export const inventoryQueriesFor = (id: string) => id\nexport const all = () => []\n`,
 	"src/catalog/queries.ts": `export const queriesFor = (id: string) => id\nexport const byId = (id: string) => id\n`,
-	"src/page.ts": `import { all } from "./inventory/queries"\nimport { Component } from "./stockNameDialog/component"\n\nexport const used = [all, Component]\n`,
+	"src/api/client.ts": `export const get = (id: string) => id\nexport const post = (id: string) => id\n`,
+	// component.ts reads as its folder: StockNameDialogModel repeats it, Component and ComponentProps do not.
+	"src/stockNameDialog/component.ts": `export const stockNameDialogModel = 1\nexport const Component = 2\nexport const ComponentProps = 3\n`,
+	"src/page.ts": `import { all } from "./inventory/queries"
+import { Component } from "./stockNameDialog/component"
+import * as CatalogQueries from "./catalog/queries"
+import * as ApiClient from "./api/client"
+
+export const used = [all, Component, CatalogQueries, ApiClient]
+`,
+	// A slice's component.ts is public, as its index.ts is; its other modules are not.
+	"src/catalog/deleteDialog/component.ts": `export const Component = 1\nexport const Model = 2\n`,
+	"src/catalog/deleteDialog/confirm.ts": `export const confirm = 1\n`,
+	"src/catalog/deleteDialog/index.ts": `export * as DeleteDialog from "./component"\n`,
+	"src/home/page.ts": `import * as DeleteDialog from "../catalog/deleteDialog/component"
+import * as Confirm from "../catalog/deleteDialog/confirm"
+
+export const used = [DeleteDialog, Confirm]
+`,
 }
 const programRoot = write("program", programFiles)
 const findings = auditProgram(programRoot, await loadConfig(programRoot))
@@ -266,12 +363,14 @@ assert.deepEqual(
 		"src/inventory/queries.ts:1 module-prefix: inventoryQueriesFor repeats its module name (InventoryQueries); consumers read it through the namespace, so drop the prefix.",
 		'src/page.ts:1 concept-namespace: Read the queries module through its namespace: import * as InventoryQueries from "./inventory/queries", then InventoryQueries.member.',
 		'src/page.ts:2 concept-namespace: Read the StockNameDialog module through its namespace: import * as StockNameDialog from "./stockNameDialog/component", then StockNameDialog.member.',
+		'src/page.ts:4 concept-namespace: No other import of this file reads as Client, so the folder\'s name adds nothing: import * as Client from "./api/client".',
 		"src/stockNameDialog/component.ts:1 module-prefix: stockNameDialogModel repeats its module name (StockNameDialog); consumers read it through the namespace, so drop the prefix.",
+		"src/home/page.ts:2 public-slice-import: Import src/catalog/deleteDialog's public entry instead of ../catalog/deleteDialog/confirm; path aliases and dynamic imports obey the same boundary.",
 	].sort(),
 	"check-program"
 )
 
 fs.rmSync(projects, { recursive: true, force: true })
 process.stdout.write(
-	"module names passed: a file doesn't repeat its folder's name nor take it whole, a component's component.ts reads as its folder, modules count their folder to be told apart, namespaces take the folder when a file name is shared, and a component with Scene, Story or Play tests has a folder of its own.\n"
+	"module names passed: a file doesn't repeat its folder's name nor take it whole, a component's component.ts reads as its folder, modules count their folder to be told apart, a namespace takes its folder only beside another import of its name, and a component with Scene, Story or Play tests has a folder of its own.\n"
 )

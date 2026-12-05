@@ -1,5 +1,6 @@
 {
 	"lint": {
+		"src/orderSummary.ts": ["effect-domain/prefer-namespace-imports"],
 		"src/page/home/model.ts": ["effect-domain/no-barrel-slice-import"],
 		"src/view/index.ts": ["effect-domain/view-module-named-imports"],
 		"src/view/menu.ts": ["effect-domain/view-function-names"],

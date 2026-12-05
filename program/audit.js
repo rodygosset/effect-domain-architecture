@@ -1,7 +1,7 @@
 import path from "node:path"
 import { isEffectUiProject, viewModuleOf } from "../lint/effectUi.js"
 import { rootOf } from "../lint/glob.js"
-import { fileNameOf, isComponentModule, moduleNamesOf } from "../lint/moduleNames.js"
+import { fileNameOf, isComponentModule, moduleNamesOf, namespaceIn, namespaceNamesOf } from "../lint/moduleNames.js"
 import ts from "../typescript.js"
 import { compileLayout } from "./layout.js"
 import { auditOptionality } from "./optionality.js"
@@ -60,6 +60,9 @@ const reactivityModules = /^(Atom|AtomHttpApi|AtomRegistry|AtomRpc|Hydration|Rea
 function isPublicEntry(layout, slice, relative, source) {
 	if (layout.isEntryOf(slice, relative)) return true
 	if (path.posix.dirname(relative) !== slice || !source) return false
+	// A component folder's component.ts is what its index.ts re-exports, so a file that imports two components of one
+	// name reads each through its component.ts: import * as CatalogDeleteDialog from "#app/catalog/deleteDialog/component".
+	if (isComponentModule(relative)) return true
 	return (
 		source.statements.length > 0 &&
 		source.statements.every((statement) => ts.isExportDeclaration(statement) && statement.moduleSpecifier)
@@ -143,22 +146,8 @@ export function auditProgram(root, config, extensions = []) {
 		const folder = rootOf(config.sourceRoots ?? ["src"], layout.relative(file))
 		return folder === undefined ? undefined : path.resolve(root, folder)
 	}
-	/** The source files of each package, by the absolute path of its folder in `sourceRoots`. */
-	const packageFiles = new Map()
-	for (const file of sourceByPath.keys()) {
-		const packageRoot = packageRootOf(file)
-		if (packageRoot === undefined) continue
-		if (!packageFiles.has(packageRoot)) packageFiles.set(packageRoot, [])
-		packageFiles.get(packageRoot).push(file)
-	}
-	/**
-	 * The names a module may read as, the preferred first: its file's name, or its folder's and file's names when
-	 * another module of its package shares its file's name, as `InventoryQueries` for `inventory/queries.ts`.
-	 */
-	function moduleNames(file) {
-		const packageRoot = packageRootOf(file)
-		return moduleNamesOf(path.resolve(file), packageRoot, packageFiles.get(packageRoot) ?? [])
-	}
+	/** The names a module may read as: its own name, then its folder's and its own, as `InventoryQueries`. */
+	const moduleNames = (file) => moduleNamesOf(path.resolve(file), packageRootOf(file))
 	const findings = []
 	const recorded = new Set()
 	function report(source, node, rule, message) {
@@ -485,6 +474,52 @@ export function auditProgram(root, config, extensions = []) {
 				}
 			}
 		}
+		// A namespace takes its module's own name, and its folder's name in front only when another import of the file
+		// reads as the same name. `namespaces` holds the file's namespace imports and `export * as` lines of project
+		// modules, and the imports by name this check turns into namespaces, and `bound` the names its other imports bind.
+		const namespaces = []
+		const bound = []
+		for (const statement of source.statements) {
+			if (
+				(!ts.isImportDeclaration(statement) && !ts.isExportDeclaration(statement)) ||
+				!statement.moduleSpecifier ||
+				!ts.isStringLiteral(statement.moduleSpecifier)
+			)
+				continue
+			const specifier = statement.moduleSpecifier.text
+			const target = ts.resolveModuleName(specifier, file, parsed.options, ts.sys).resolvedModule
+				?.resolvedFileName
+			const resolved = target === undefined ? undefined : path.resolve(target)
+			const isModule = resolved !== undefined && sourceByPath.has(resolved) && !isViewModule(resolved)
+			const names = isModule ? namespaceNamesOf(specifier, resolved, packageRootOf(resolved)) : undefined
+			if (ts.isImportDeclaration(statement)) {
+				const clause = statement.importClause
+				const bindings = clause?.namedBindings
+				if (clause?.name) bound.push({ statement, name: clause.name.text })
+				if (bindings !== undefined && ts.isNamespaceImport(bindings) && names !== undefined)
+					namespaces.push({ statement, kind: "import", alias: bindings.name.text, names })
+				else if (names !== undefined && (isConcept(resolved) || isFrontendNamespace(resolved)))
+					namespaces.push({ statement, kind: "import", alias: undefined, names })
+				else if (bindings !== undefined && ts.isNamespaceImport(bindings))
+					bound.push({ statement, name: bindings.name.text })
+				else if (bindings !== undefined)
+					for (const element of bindings.elements) bound.push({ statement, name: element.name.text })
+			} else if (
+				statement.exportClause !== undefined &&
+				ts.isNamespaceExport(statement.exportClause) &&
+				names !== undefined
+			)
+				namespaces.push({ statement, kind: "export", alias: name(statement.exportClause.name), names })
+		}
+		/** The names the file's other imports, or its other `export * as` lines, read as. */
+		const othersOf = (statement, kind) => [
+			...namespaces
+				.filter((other) => other.statement !== statement && other.kind === kind)
+				.map((other) => other.names.own),
+			...(kind === "import"
+				? bound.filter((other) => other.statement !== statement).map((other) => other.name)
+				: []),
+		]
 		for (const statement of source.statements) {
 			if (
 				(!ts.isImportDeclaration(statement) && !ts.isExportDeclaration(statement)) ||
@@ -500,17 +535,30 @@ export function auditProgram(root, config, extensions = []) {
 			const frontendNamespace = isFrontendNamespace(resolved)
 			if (!concept && !frontendNamespace) continue
 			const moduleBase = isComponentModule(target) ? fileNameOf(target) : path.basename(target, ".ts")
-			const alias = moduleNames(resolved)[0]
-			const bindings = ts.isImportDeclaration(statement) ? statement.importClause?.namedBindings : undefined
-			const isNamespace = ts.isImportDeclaration(statement)
-				? bindings !== undefined && ts.isNamespaceImport(bindings) && !statement.importClause?.name
-				: statement.exportClause !== undefined && ts.isNamespaceExport(statement.exportClause)
-			if (!isNamespace)
+			const kind = ts.isImportDeclaration(statement) ? "import" : "export"
+			const alias = namespaceIn(
+				namespaceNamesOf(statement.moduleSpecifier.text, resolved, packageRootOf(resolved)),
+				othersOf(statement, kind)
+			)
+			const fix = `${kind} * as ${alias} from "${statement.moduleSpecifier.text}"`
+			const namespace = namespaces.find((each) => each.statement === statement && each.alias !== undefined)
+			if (namespace === undefined)
 				report(
 					source,
 					statement,
 					"concept-namespace",
-					`Read the ${moduleBase} ${concept ? "concept" : "module"} through its namespace: import * as ${alias} from "${statement.moduleSpecifier.text}", then ${alias}.member.`
+					`Read the ${moduleBase} ${concept ? "concept" : "module"} through its namespace: ${fix}, then ${alias}.member.`
+				)
+			else if (namespace.alias !== alias)
+				report(
+					source,
+					statement,
+					"concept-namespace",
+					alias !== namespace.names.own
+						? `Another ${kind} of this file reads as ${namespace.names.own}, so this one takes its folder's name too: ${fix}.`
+						: namespace.alias === namespace.names.qualified
+							? `No other ${kind} of this file reads as ${alias}, so the folder's name adds nothing: ${fix}.`
+							: `A namespace takes its module's name: ${fix}.`
 				)
 		}
 		if (isPackageEntry(rel))
