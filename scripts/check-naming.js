@@ -3,8 +3,8 @@
  * files that are not PascalCase, `index.ts` files that are not entries, vague or repeated module names, context modules
  * named `*Layer` or `*Live`, words the glossary retires as whole words, tests with no module of their name beside them,
  * hook folders outside the shared hooks folder, component files not named for their export, command-line scripts
- * whose package script name does not match the file, camelCase files that repeat their folder's name, and Effect UI
- * components with tests of their own outside a folder named for them. `architecture.config.ts` says where the code
+ * whose package script name does not match the file, camelCase files that repeat their folder's name or take it
+ * whole, and Effect UI components with tests of their own outside a folder named for them. `architecture.config.ts` says where the code
  * lives.
  */
 import { NodeRuntime, NodeServices } from "@effect/platform-node"
@@ -12,7 +12,7 @@ import { Effect, FileSystem, Path, Schema } from "effect"
 import { loadConfig } from "../config.js"
 import { isEffectUiProject, makesComponent } from "../lint/effectUi.js"
 import { globMatcher, rootOf, scanGlob } from "../lint/glob.js"
-import { moduleStemOf, qualifiedNameOf, startsWithWords } from "../lint/moduleNames.js"
+import { moduleStemOf, namespaceOf, qualifiedNameOf, startsWithWords } from "../lint/moduleNames.js"
 
 /** The project's `architecture.config.ts`. */
 const layout = await loadConfig()
@@ -144,8 +144,8 @@ const longTerms = layout.glossary.map((entry) => words(entry.term)).filter((term
 /**
  * The name a camelCase file takes once it stops repeating its folder's name, or `undefined` when it doesn't repeat it.
  * `inventory/inventoryQueries.ts` becomes `queries.ts`, and its test `inventoryQueries.test.ts` becomes
- * `queries.test.ts`. A file named exactly like its folder is the folder's main module and keeps its name. So does a file
- * that starts with a glossary term, when that term starts with the folder's words: `preventive/preventiveTaskForm.ts`
+ * `queries.test.ts`. A file named exactly like its folder is left to `namedLikeFolder`. A file keeps its name when it
+ * starts with a glossary term, when that term starts with the folder's words: `preventive/preventiveTaskForm.ts`
  * names the preventive task. `inside` is the file's path from its source folder.
  *
  * @param {string} inside
@@ -167,20 +167,35 @@ const withoutFolderName = (inside) => {
 	return `${renamed.join("")}${base.slice(module.length)}`
 }
 
+/**
+ * Whether a camelCase file takes its folder's whole name, as `stockNameDialog/stockNameDialog.ts` and its tests
+ * `stockNameDialog/stockNameDialog.scene.test.ts` do. The folder already names the module, so the file names what it
+ * provides: `component.ts` for the module that makes the component, or `queries.ts` for a module of queries.
+ *
+ * @param {string} file
+ */
+const isNamedLikeFolder = (file) => {
+	const segments = file.split("/")
+	const module = moduleStemOf(file)
+	return segments.length > 1 && /^[a-z]/.test(module) && module === segments.at(-2)
+}
+
 /** The kinds of test Effect UI's testing writes for a component: its scene, its story and its play. */
 const componentTestKinds = new Set(["scene", "story", "play"])
 
 /**
  * The modules a test may cover, by path without extension. `x.test.ts`, `x.scene.test.ts`, `x.story.test.ts` and
- * `x.play.test.ts` cover `x`. `scene.test.ts`, `story.test.ts` and `play.test.ts` in folder `x/` cover the folder's main
- * module, `x/x` or `x/index`, unless a module of their own name sits beside them.
+ * `x.play.test.ts` cover `x`. `scene.test.ts`, `story.test.ts`, `play.test.ts` and `component.test.ts` in a folder cover
+ * the folder's `component.ts`, or its `index.ts`, unless a module of their own name sits beside them.
  *
  * @param {string} test The test's path without `.test.ts`.
  */
 const testedModules = (test) => {
 	const folder = test.slice(0, test.lastIndexOf("/"))
 	const name = test.slice(test.lastIndexOf("/") + 1)
-	if (componentTestKinds.has(name)) return [test, `${folder}/${folder.split("/").at(-1)}`, `${folder}/index`]
+	// `x/x` too, so a test isn't reported twice while `x/x.ts` waits to become `x/component.ts`.
+	if (componentTestKinds.has(name))
+		return [test, `${folder}/component`, `${folder}/index`, `${folder}/${folder.split("/").at(-1)}`]
 	const kind = name.split(".").at(-1) ?? ""
 	return [componentTestKinds.has(kind) && name.includes(".") ? test.slice(0, -kind.length - 1) : test]
 }
@@ -206,6 +221,13 @@ const program = Effect.gen(function* () {
 		return yield* Effect.fail("Found no source files; the check would pass without checking anything")
 	/** @type {Array<string>} */
 	const problems = []
+	const isEffectUi = isEffectUiProject(process.cwd(), layout.frontend)
+	/** Whether `module`, one of `files`, makes an Effect UI component. */
+	const isComponent = (module) =>
+		Effect.gen(function* () {
+			if (!isEffectUi || !isFrontendFile(module) || !files.includes(module)) return false
+			return makesComponent(module, yield* fs.readFileString(module))
+		})
 	// A machine folder holds model.ts, message.ts and update.ts, and its index.ts is the machine's namespace.
 	const machineFolders = new Set(
 		files
@@ -237,8 +259,44 @@ const program = Effect.gen(function* () {
 		if (renamed !== undefined) {
 			const folder = file.slice(0, file.lastIndexOf("/"))
 			problems.push(
-				`${file}: the file repeats its folder's name. Name it ${folder}/${renamed}, which callers read with its folder, as ${qualifiedNameOf(`${folder}/${moduleStemOf(renamed)}.ts`, rootOf(layout.sourceRoots, file))}. Only a folder's main module takes the folder's own name, as partSheet/partSheet.ts.`
+				`${file}: the file repeats its folder's name. Name it ${folder}/${renamed}, which callers read with its folder, as ${qualifiedNameOf(`${folder}/${moduleStemOf(renamed)}.ts`, rootOf(layout.sourceRoots, file))}.`
 			)
+		}
+		if (!frameworkFiles.has(file) && isNamedLikeFolder(file)) {
+			const folder = file.slice(0, file.lastIndexOf("/"))
+			const module = moduleStemOf(file)
+			const kind = path
+				.basename(file)
+				.slice(module.length + 1)
+				.replace(/\.?test\.[cm]?[jt]sx?$/, "")
+			const isTest = /\.test\.[cm]?[jt]sx?$/.test(file)
+			const tested = [`${folder}/${module}.ts`, `${folder}/${module}.tsx`].find((each) => files.includes(each))
+			const makesOne = tested !== undefined && (yield* isComponent(tested))
+			// The namespace it reads as once each file named like its folder is renamed: catalog/deleteDialog/component.ts
+			// reads as CatalogDeleteDialog when inventory/deleteDialog/ is a component's folder too.
+			const owner = rootOf(layout.sourceRoots, file)
+			const renamedFiles = files
+				.filter((each) => rootOf(layout.sourceRoots, each) === owner)
+				.map((each) =>
+					isNamedLikeFolder(each) && !/\.test\./.test(each)
+						? `${each.slice(0, each.lastIndexOf("/"))}/component.ts`
+						: each
+				)
+			const component = namespaceOf(`${folder}/component.ts`, owner, renamedFiles)
+			if (isTest && componentTestKinds.has(kind))
+				problems.push(`${file}: the test repeats its folder's name. Name it ${folder}/${kind}.test.ts.`)
+			else if (isTest)
+				problems.push(
+					makesOne
+						? `${file}: the test repeats its folder's name. Name it ${folder}/component.test.ts, beside ${folder}/component.ts.`
+						: `${file}: the test repeats its folder's name. Name it for the module it tests, once that module is named for what it provides.`
+				)
+			else
+				problems.push(
+					makesOne
+						? `${file}: the file repeats its folder's name. It makes the component its folder names, so name it ${folder}/component.ts, which callers read as ${component}.`
+						: `${file}: the file repeats its folder's name. Name it for what it provides, as queries.ts for a module of queries, which callers read with its folder.`
+				)
 		}
 		if (/(Layer|Live)$/.test(name) && layout.contexts.some((folder) => file.startsWith(`${folder}/`)))
 			problems.push(
@@ -359,7 +417,8 @@ const program = Effect.gen(function* () {
 
 	for (const file of files) {
 		const test = file.match(/^(.*)\.test\.tsx?$/)
-		if (test === null || orphanTests.has(file)) continue
+		// A test named like its folder is reported with the file names above.
+		if (test === null || orphanTests.has(file) || isNamedLikeFolder(file)) continue
 		const modules = testedModules(test[1] ?? "")
 		let isCovered = false
 		for (const module of modules)
@@ -371,9 +430,9 @@ const program = Effect.gen(function* () {
 	}
 
 	// An Effect UI component with Scene, Story or Play tests lives in a folder named for it: partSheet/index.ts,
-	// partSheet/partSheet.ts, and its tests partSheet/scene.test.ts, story.test.ts and play.test.ts. A plain test, as
+	// partSheet/component.ts, and its tests partSheet/scene.test.ts, story.test.ts and play.test.ts. A plain test, as
 	// main.test.ts, may test helpers of a module that also makes a component, so it doesn't count.
-	if (isEffectUiProject(process.cwd(), layout.frontend)) {
+	if (isEffectUi) {
 		const reported = new Set()
 		for (const file of files) {
 			const match = file.match(/^(.*)\/([^/.]+)\.(scene|story|play)\.test\.tsx?$/)
@@ -382,20 +441,21 @@ const program = Effect.gen(function* () {
 			const module = [`${folder}/${name}.ts`, `${folder}/${name}.tsx`].find((candidate) =>
 				files.includes(candidate)
 			)
-			if (module === undefined || reported.has(module)) continue
-			if (!makesComponent(module, yield* fs.readFileString(module))) continue
-			if (path.basename(folder) === name) {
+			// A test named like its folder is reported with the file names above.
+			if (module === undefined || reported.has(module) || path.basename(folder) === name) continue
+			if (name === "component") {
 				problems.push(
 					`${file}: the component's folder already names it. Name the test ${folder}/${kind}.test.ts.`
 				)
 				continue
 			}
+			if (!(yield* isComponent(module))) continue
 			reported.add(module)
 			// The folder takes the name the file has once it stops repeating its own folder's name.
 			const inside = module.slice((rootOf(layout.sourceRoots, module) ?? "").length + 1)
 			const target = moduleStemOf(withoutFolderName(inside) ?? name)
 			problems.push(
-				`${module}: a component with Scene, Story or Play tests lives in a folder named for it. Move it to ${folder}/${target}/${target}.ts, export it from ${folder}/${target}/index.ts, and name its tests in that folder scene.test.ts, story.test.ts and play.test.ts.`
+				`${module}: a component with Scene, Story or Play tests lives in a folder named for it. Move it to ${folder}/${target}/component.ts, export it from ${folder}/${target}/index.ts, and name its tests in that folder scene.test.ts, story.test.ts and play.test.ts.`
 			)
 		}
 	}

@@ -1,7 +1,7 @@
 import path from "node:path"
 import { isEffectUiProject, viewModuleOf } from "../lint/effectUi.js"
 import { rootOf } from "../lint/glob.js"
-import { moduleNamesOf } from "../lint/moduleNames.js"
+import { fileNameOf, isComponentModule, moduleNamesOf } from "../lint/moduleNames.js"
 import ts from "../typescript.js"
 import { compileLayout } from "./layout.js"
 import { auditOptionality } from "./optionality.js"
@@ -452,7 +452,11 @@ export function auditProgram(root, config, extensions = []) {
 		}
 		if (presentation || libNamespace || conceptModule || frontendModule) {
 			// A module reads as its file's name, or as its folder's and file's names, so an export repeats either.
-			const wordLists = [path.basename(file, ".ts"), ...moduleNames(file)].map(moduleWords)
+			// A component.ts reads as its folder, so StockNameDialogModel repeats it and Component does not.
+			const wordLists = [
+				...(isComponentModule(file) ? [] : [path.basename(file, ".ts")]),
+				...moduleNames(file),
+			].map(moduleWords)
 			for (const statement of source.statements) {
 				const declarations = ts.isVariableStatement(statement)
 					? statement.declarationList.declarations
@@ -495,7 +499,7 @@ export function auditProgram(root, config, extensions = []) {
 			const concept = isConcept(resolved)
 			const frontendNamespace = isFrontendNamespace(resolved)
 			if (!concept && !frontendNamespace) continue
-			const moduleBase = path.basename(target, ".ts")
+			const moduleBase = isComponentModule(target) ? fileNameOf(target) : path.basename(target, ".ts")
 			const alias = moduleNames(resolved)[0]
 			const bindings = ts.isImportDeclaration(statement) ? statement.importClause?.namedBindings : undefined
 			const isNamespace = ts.isImportDeclaration(statement)

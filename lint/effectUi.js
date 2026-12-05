@@ -74,11 +74,11 @@ export const wordsOf = (name) =>
 
 /**
  * The name a module reads as: its file's base name in PascalCase, as `ListRow` for `listRow.ts`, or its folder's for an
- * `index.ts`.
+ * `index.ts` or a `component.ts`, as `TeamSheet` for `teamSheet/component.ts`.
  */
 export function moduleNameOf(file) {
 	const base = path.basename(file).replace(/\.[cm]?[jt]sx?$/, "")
-	const name = base === "index" ? path.basename(path.dirname(file)) : base
+	const name = base === "index" || base === "component" ? path.basename(path.dirname(file)) : base
 	return wordsOf(name)
 		.map((word) => `${word[0].toUpperCase()}${word.slice(1)}`)
 		.join("")

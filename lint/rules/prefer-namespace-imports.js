@@ -58,7 +58,8 @@ const rule = {
 			if (typeof source !== "string" || !isProjectModule(source, context.filename) || isViewModule(source)) return
 			const viewNames = viewNamesOf(source)
 			// A module whose file name another module of its package shares reads as its folder's and file's names:
-			// import * as InventoryQueries from "#app/inventory/queries". An entry reads as the specifier names it.
+			// import * as InventoryQueries from "#app/inventory/queries". A component.ts reads as its folder: import * as
+			// TeamSheet from "./teamSheet/component". An entry reads as the specifier names it.
 			const target = resolve(source, context.filename)
 			const namespace =
 				target?.isProjectModule === true && !/^index\.[cm]?[jt]sx?$/.test(path.basename(target.file))

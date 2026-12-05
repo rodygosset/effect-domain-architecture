@@ -1,5 +1,7 @@
 /**
  * The names a module reads as. A module's name is its file's name in PascalCase, as `PartCsv` for `inventory/partCsv.ts`.
+ * A `component.ts` reads as its folder's name, as `StockNameDialog` for `stockNameDialog/component.ts`, and so does an
+ * `index.ts`.
  * Its qualified name puts its folder's name first, as `InventoryQueries` for `inventory/queries.ts`. A namespace takes
  * the qualified name when another module of the same package has the same file name, because the file name alone
  * would then name two modules. docs/NAMING.md, Files, states these rules.
@@ -11,6 +13,24 @@ const pascal = (words) => words.map((word) => `${word[0].toUpperCase()}${word.sl
 
 /** A file's name without its extension, as `partCsv` for `partCsv.ts` and `entry.server` for `entry.server.ts`. */
 const baseOf = (file) => path.basename(file).replace(/\.[cm]?[jt]sx?$/, "")
+
+/**
+ * Whether a file is a folder's component module, `component.ts`: the module that makes the component its folder names.
+ */
+export const isComponentModule = (file) => baseOf(file) === "component"
+
+/** The name a module takes from its path: its file's, or its folder's for an `index.ts` or a `component.ts`. */
+const ownNameOf = (file) =>
+	baseOf(file) === "index" || isComponentModule(file) ? path.basename(path.dirname(file)) : baseOf(file)
+
+/**
+ * The folder a module's name sits in: the file's folder, or the folder above for a `component.ts`, whose own folder is
+ * its name. A file named exactly like its folder, which check-naming asks to rename, reads the same way meanwhile.
+ */
+const ownFolderOf = (file) =>
+	isComponentModule(file) || path.basename(path.dirname(file)) === baseOf(file)
+		? path.dirname(path.dirname(file))
+		: path.dirname(file)
 
 /**
  * The module a file belongs to, as `partSheet` for `partSheet.ts`, `partSheet.test.ts` and `partSheet.scene.test.ts`:
@@ -30,16 +50,16 @@ export const startsWithWords = (words, prefix) =>
 const isCamelCaseModule = (file) =>
 	/^[a-z]/.test(baseOf(file)) && baseOf(file) !== "index" && !/\.test$/.test(baseOf(file))
 
-/** A file's name in PascalCase, or its folder's for an `index.ts`: `PartCsv` for `inventory/partCsv.ts`. */
-export function fileNameOf(file) {
-	const base = baseOf(file)
-	return pascal(wordsOf(base === "index" ? path.basename(path.dirname(file)) : base))
-}
+/**
+ * A file's name in PascalCase, or its folder's for an `index.ts` or a `component.ts`: `PartCsv` for
+ * `inventory/partCsv.ts`, `TeamSheet` for `teamSheet/component.ts`.
+ */
+export const fileNameOf = (file) => pascal(wordsOf(ownNameOf(file)))
 
 /**
- * The module's name with its folder's name first, as `InventoryQueries` for `inventory/queries.ts`. A folder's main
- * module, the file named exactly like its folder, takes the folder above: `catalog/deleteDialog/deleteDialog.ts` is
- * `CatalogDeleteDialog`. The name stays the file's own when it already starts with that folder's words, when the file
+ * The module's name with its folder's name first, as `InventoryQueries` for `inventory/queries.ts`. A `component.ts`
+ * reads as its folder, so it takes the folder above: `catalog/deleteDialog/component.ts` is `CatalogDeleteDialog`. The
+ * name stays the file's own when it already starts with that folder's words, when the file
  * is PascalCase or an `index.ts`, or when that folder is `root`, the source folder of its package.
  *
  * @param {string} file
@@ -48,34 +68,36 @@ export function fileNameOf(file) {
 export function qualifiedNameOf(file, root) {
 	const name = fileNameOf(file)
 	if (!isCamelCaseModule(file) || root === undefined) return name
-	const parent = path.dirname(file)
-	const folder = path.basename(parent) === baseOf(file) ? path.dirname(parent) : parent
+	const folder = ownFolderOf(file)
 	if (
 		path.relative(path.resolve(root), path.resolve(folder)).startsWith("..") ||
 		path.resolve(folder) === path.resolve(root)
 	)
 		return name
 	const folderWords = wordsOf(path.basename(folder))
-	const words = wordsOf(baseOf(file))
+	const words = wordsOf(ownNameOf(file))
 	return startsWithWords(words, folderWords) ? name : pascal([...folderWords, ...words])
 }
 
 /**
  * Whether another module of the package has `file`'s name in another folder, so the file name alone names two
- * modules. `packageFiles` lists the package's files. Tests and declaration files don't count.
+ * modules. A `component.ts` counts with its folder's name, so `catalog/deleteDialog/component.ts` and
+ * `inventory/deleteDialog/component.ts` share `deleteDialog`. `packageFiles` lists the package's files. Tests and
+ * declaration files don't count.
  *
  * @param {string} file
  * @param {ReadonlyArray<string>} packageFiles
  */
 export function isNameShared(file, packageFiles) {
-	const base = baseOf(file)
-	const folder = path.resolve(path.dirname(file))
+	const nameOf = (each) => (isComponentModule(each) ? ownNameOf(each) : baseOf(each))
+	const name = nameOf(file)
+	const folder = path.resolve(ownFolderOf(file))
 	return packageFiles.some(
 		(other) =>
 			!/\.(test|d)\.[cm]?[jt]sx?$/.test(other) &&
 			/\.[cm]?[jt]sx?$/.test(other) &&
-			baseOf(other) === base &&
-			path.resolve(path.dirname(other)) !== folder
+			nameOf(other) === name &&
+			path.resolve(ownFolderOf(other)) !== folder
 	)
 }
 

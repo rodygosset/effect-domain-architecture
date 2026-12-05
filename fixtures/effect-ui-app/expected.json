@@ -9,6 +9,17 @@
 	"program": {
 		"src/page/home/model.ts": ["public-slice-import"]
 	},
-	"naming": ["Name it src/cart/totals.ts", "Move it to src/cart/lineSheet/lineSheet.ts"],
-	"namingAccepts": ["src/view/index.ts", "src/page/index.ts", "src/page/home/index.ts", "src/domain/index.ts"]
+	"naming": [
+		"Name it src/cart/totals.ts",
+		"Move it to src/cart/lineSheet/component.ts",
+		"name it src/checkout/component.ts"
+	],
+	"namingAccepts": [
+		"src/view/index.ts",
+		"src/page/index.ts",
+		"src/page/home/index.ts",
+		"src/domain/index.ts",
+		"src/orderForm/",
+		"src/view/shell.ts"
+	]
 }

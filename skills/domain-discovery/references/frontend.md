@@ -63,7 +63,7 @@ Target layout, following Effect UI's own guide to organizing an app:
     GetOrder.ts               one Query.Service per domain query, calling the client service
   <context>/
     services/OrderingClient.ts    the context's client service and its layers
-    components/CheckoutForm.ts    a component, with the Command.Service it runs
+    checkoutForm/component.ts     a component, read as CheckoutForm, with the Command.Service it runs
   pages/                      one component per route, in folders that mirror the URL
 ```
 
