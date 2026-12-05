@@ -1,7 +1,14 @@
 import path from "node:path"
 import { isEffectUiProject, viewModuleOf } from "../lint/effectUi.js"
 import { rootOf } from "../lint/glob.js"
-import { fileNameOf, isComponentModule, moduleNamesOf, namespaceIn, namespaceNamesOf } from "../lint/moduleNames.js"
+import {
+	contextEntriesOf,
+	fileNameOf,
+	isComponentModule,
+	moduleNamesOf,
+	namespaceIn,
+	namespaceNamesOf,
+} from "../lint/moduleNames.js"
 import ts from "../typescript.js"
 import { compileLayout } from "./layout.js"
 import { auditOptionality } from "./optionality.js"
@@ -146,6 +153,8 @@ export function auditProgram(root, config, extensions = []) {
 		const folder = rootOf(config.sourceRoots ?? ["src"], layout.relative(file))
 		return folder === undefined ? undefined : path.resolve(root, folder)
 	}
+	/** Context entries in a folder of their own, as `inventory/contract/index.ts`, mapped to their context's name. */
+	const contextEntries = contextEntriesOf(root, config.contexts ?? [], config.entryFiles ?? ["index.ts"])
 	/** The names a module may read as: its own name, then its folder's and its own, as `InventoryQueries`. */
 	const moduleNames = (file) => moduleNamesOf(path.resolve(file), packageRootOf(file))
 	const findings = []
@@ -491,7 +500,9 @@ export function auditProgram(root, config, extensions = []) {
 				?.resolvedFileName
 			const resolved = target === undefined ? undefined : path.resolve(target)
 			const isModule = resolved !== undefined && sourceByPath.has(resolved) && !isViewModule(resolved)
-			const names = isModule ? namespaceNamesOf(specifier, resolved, packageRootOf(resolved)) : undefined
+			const names = isModule
+				? namespaceNamesOf(specifier, resolved, packageRootOf(resolved), contextEntries)
+				: undefined
 			if (ts.isImportDeclaration(statement)) {
 				const clause = statement.importClause
 				const bindings = clause?.namedBindings
@@ -537,7 +548,7 @@ export function auditProgram(root, config, extensions = []) {
 			const moduleBase = isComponentModule(target) ? fileNameOf(target) : path.basename(target, ".ts")
 			const kind = ts.isImportDeclaration(statement) ? "import" : "export"
 			const alias = namespaceIn(
-				namespaceNamesOf(statement.moduleSpecifier.text, resolved, packageRootOf(resolved)),
+				namespaceNamesOf(statement.moduleSpecifier.text, resolved, packageRootOf(resolved), contextEntries),
 				othersOf(statement, kind)
 			)
 			const fix = `${kind} * as ${alias} from "${statement.moduleSpecifier.text}"`

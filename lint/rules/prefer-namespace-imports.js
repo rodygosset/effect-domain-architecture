@@ -1,5 +1,5 @@
 import { namespaceIn, namespaceNamesOf } from "../moduleNames.js"
-import { namespaceReexportsAt, packageRootAt, viewModuleAt, viewReexportsAt } from "../project.js"
+import { contextEntries, namespaceReexportsAt, packageRootAt, viewModuleAt, viewReexportsAt } from "../project.js"
 import { resolverFor } from "../resolve.js"
 
 /** Names a service module exports, which say nothing once they leave it: `Orders.Service`, never `Service`. */
@@ -46,7 +46,7 @@ const rule = {
 		function namesOf(source) {
 			const target = resolve(source, context.filename)
 			const file = target?.isProjectModule === true ? target.file : undefined
-			return namespaceNamesOf(source, file, file === undefined ? undefined : packageRootAt(file))
+			return namespaceNamesOf(source, file, file === undefined ? undefined : packageRootAt(file), contextEntries)
 		}
 		/** Whether `source` is a module of the project read through a namespace, not a view module read by name. */
 		const isNamespaceModule = (source) =>
@@ -81,7 +81,12 @@ const rule = {
 					const path = `${source.replace(/\/index(\.[cm]?[jt]sx?)?$/, "")}/${reexport.slice(2)}`
 					const module = resolve(reexport, target.file)
 					const file = module?.isProjectModule === true ? module.file : undefined
-					const names = namespaceNamesOf(path, file, file === undefined ? undefined : packageRootAt(file))
+					const names = namespaceNamesOf(
+						path,
+						file,
+						file === undefined ? undefined : packageRootAt(file),
+						contextEntries
+					)
 					const read = others.includes(member)
 						? `Another import of this file reads as ${member}, so read this one through its module, named with its folder: import * as ${names.qualified} from "${path}".`
 						: `Import it by its own name: ${keyword} { ${member} } from "${source}".`

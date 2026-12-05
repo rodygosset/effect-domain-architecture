@@ -124,6 +124,24 @@ const segmentsOf = (specifier) =>
 		.filter((part) => part !== "index" && part !== "")
 
 /**
+ * The context entries in a folder of their own, as `inventory/contract/index.ts` for the entry file
+ * `contract/index.ts`, mapped from their absolute path to their context's name in PascalCase, as `Inventory`. `contexts`
+ * and `entryFiles` come from `architecture.config.ts`, relative to `root`.
+ *
+ * @param {string} root
+ * @param {ReadonlyArray<string>} contexts
+ * @param {ReadonlyArray<string>} entryFiles
+ */
+export const contextEntriesOf = (root, contexts, entryFiles) =>
+	new Map(
+		contexts.flatMap((context) =>
+			entryFiles
+				.filter((entry) => entry.includes("/"))
+				.map((entry) => [path.resolve(root, context, entry), pascal(wordsOf(path.basename(context)))])
+		)
+	)
+
+/**
  * The name an adapter reads as: its technology folder's name, then its own, as `PostgresOrderStore` for
  * `infrastructure/Postgres/OrderStore.ts` beside the port `application/OrderStore.ts`. An adapter shares its port's
  * name on purpose, so its folder always joins it. `undefined` for any other file.
@@ -145,11 +163,17 @@ function adapterNameOf(file) {
  * `component.ts` or an `index.ts`. The entry of a package, an `index.ts` at its source folder, reads as the specifier
  * names it: `@acme/ordering` is `Ordering`.
  *
+ * A context's entry in a folder of its own, as `inventory/contract/index.ts`, reads as its context's name: `Inventory`.
+ * `contextEntries` maps each such entry, by absolute path, to that name, as `contextEntriesOf` builds it.
+ *
  * @param {string} specifier
  * @param {string | undefined} file
  * @param {string | undefined} root
+ * @param {ReadonlyMap<string, string>} [contextEntries]
  */
-export function namespaceNamesOf(specifier, file, root) {
+export function namespaceNamesOf(specifier, file, root, contextEntries = new Map()) {
+	const context = file === undefined ? undefined : contextEntries.get(path.resolve(file))
+	if (context !== undefined) return { own: context, qualified: context }
 	const adapter = file === undefined ? undefined : adapterNameOf(file)
 	if (adapter !== undefined) return { own: adapter, qualified: adapter }
 	if (file !== undefined && !isIndex(file)) return { own: fileNameOf(file), qualified: qualifiedNameOf(file, root) }

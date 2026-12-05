@@ -4,7 +4,7 @@ import ts from "../typescript.js"
 import { loadConfig } from "../config.js"
 import { isEffectUiProject, viewModuleOf } from "./effectUi.js"
 import { globMatcher, rootOf } from "./glob.js"
-import { moduleNamesOf } from "./moduleNames.js"
+import { contextEntriesOf, moduleNamesOf } from "./moduleNames.js"
 
 /** The project's `architecture.config.ts`, read once when oxlint loads the plugin. Rule options win over it. */
 export const project = await loadConfig()
@@ -54,6 +54,9 @@ export function packageRootAt(file) {
 	const folder = rootOf(project.sourceRoots, relativePath(file))
 	return folder === undefined ? undefined : path.resolve(folder)
 }
+
+/** The context entries in a folder of their own, as `inventory/contract/index.ts`, mapped to their context's name. */
+export const contextEntries = contextEntriesOf(process.cwd(), project.contexts ?? [], project.entryFiles ?? [])
 
 /**
  * The names a module may read as: its own name, then its folder's and its own. See `moduleNamesOf` in

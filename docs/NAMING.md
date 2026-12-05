@@ -312,7 +312,7 @@ A camelCase file never takes its folder's whole name. The folder names the modul
 
 ### Read a module by its own name
 
-A namespace import takes its module's own name: its file's name in PascalCase, or its folder's for a `component.ts` or an `index.ts`. `api/client.ts` is `Client`, and `teamSheet/component.ts` is `TeamSheet`.
+A namespace import takes its module's own name: its file's name in PascalCase, or its folder's for a `component.ts` or an `index.ts`. `api/client.ts` is `Client`, and `teamSheet/component.ts` is `TeamSheet`. A context's contract entry reads as its context: `import * as Inventory from "@acme/api/inventory/contract"`, for any entry of `entryFiles` in a folder of its own, such as `contract/index.ts`.
 
 ```ts
 import * as Client from "./client"

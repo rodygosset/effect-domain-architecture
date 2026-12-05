@@ -199,8 +199,19 @@ assert.ok(
 // the same file reads as that name.
 const imports = {
 	"package.json": JSON.stringify({ ...JSON.parse(effectUiPackage), imports: { "#app/*": "./src/*.ts" } }),
-	"architecture.config.ts": `export default { sourceRoots: ["src"], frontend: { app: "src" } }\n`,
+	"architecture.config.ts": `export default {
+	sourceRoots: ["src"],
+	frontend: { app: "src" },
+	contexts: ["src/ordering"],
+	entryFiles: ["index.ts", "contract/index.ts"],
+}
+`,
 	"src/api/client.ts": helper,
+	// A context's contract entry reads as its context's name.
+	"src/ordering/contract/index.ts": `export * as Order from "../domain/Order"\n`,
+	"src/ordering/domain/Order.ts": helper,
+	"src/contractPage.ts": `import * as Contract from "./ordering/contract"\n\nexport const used = [Contract]\n`,
+	"src/orderingPage.ts": `import * as Ordering from "./ordering/contract"\n\nexport const used = [Ordering]\n`,
 	"src/inventory/queries.ts": helper,
 	"src/catalog/queries.ts": helper,
 	"src/quality/csv.ts": helper,
@@ -286,6 +297,7 @@ assert.deepEqual(
 	[
 		'src/barrelPage.ts:1 prefer-namespace-imports: No other import of this file reads as DeleteDialog, so the folder\'s name adds nothing: import * as DeleteDialog from "./catalog/deleteDialog". See docs/NAMING.md, Namespaces.',
 		'src/ordering/infrastructure/Seed.ts:1 prefer-namespace-imports: A namespace takes its module\'s name: import * as PostgresOrderStore from "./Postgres/OrderStore". See docs/NAMING.md, Namespaces.',
+		'src/contractPage.ts:1 prefer-namespace-imports: A namespace takes its module\'s name: import * as Ordering from "./ordering/contract". See docs/NAMING.md, Namespaces.',
 		'src/clientPage.ts:1 prefer-namespace-imports: No other import of this file reads as Client, so the folder\'s name adds nothing: import * as Client from "#app/api/client". See docs/NAMING.md, Namespaces.',
 		'src/queriesPage.ts:2 prefer-namespace-imports: Another import of this file reads as Queries, so this one takes its folder\'s name too: import * as CatalogQueries from "./catalog/queries". See docs/NAMING.md, Namespaces.',
 		'src/stock/deleteDialog/index.ts:1 prefer-namespace-imports: No other export of this file reads as DeleteDialog, so the folder\'s name adds nothing: export * as DeleteDialog from "./component". See docs/NAMING.md, Namespaces.',
@@ -326,10 +338,16 @@ const programFiles = {
 			"src/catalog/queries.ts",
 			"src/stockNameDialog/component.ts",
 			"src/api/client.ts",
+			"src/billing/contract/index.ts",
 		],
 	},
+	contexts: ["src/billing"],
+	entryFiles: ["index.ts", "contract/index.ts"],
 }
 `,
+	"src/billing/contract/index.ts": `export * as Invoice from "../domain/Invoice"\n`,
+	"src/billing/domain/Invoice.ts": helper,
+	"src/home/invoices.ts": `import * as Contract from "../billing/contract"\n\nexport const used = [Contract]\n`,
 	"src/inventory/queries.ts": `export const inventoryQueriesFor = (id: string) => id\nexport const all = () => []\n`,
 	"src/catalog/queries.ts": `export const queriesFor = (id: string) => id\nexport const byId = (id: string) => id\n`,
 	"src/api/client.ts": `export const get = (id: string) => id\nexport const post = (id: string) => id\n`,
@@ -364,6 +382,7 @@ assert.deepEqual(
 		'src/page.ts:1 concept-namespace: Read the queries module through its namespace: import * as InventoryQueries from "./inventory/queries", then InventoryQueries.member.',
 		'src/page.ts:2 concept-namespace: Read the StockNameDialog module through its namespace: import * as StockNameDialog from "./stockNameDialog/component", then StockNameDialog.member.',
 		'src/page.ts:4 concept-namespace: No other import of this file reads as Client, so the folder\'s name adds nothing: import * as Client from "./api/client".',
+		'src/home/invoices.ts:1 concept-namespace: A namespace takes its module\'s name: import * as Billing from "../billing/contract".',
 		"src/stockNameDialog/component.ts:1 module-prefix: stockNameDialogModel repeats its module name (StockNameDialog); consumers read it through the namespace, so drop the prefix.",
 		"src/home/page.ts:2 public-slice-import: Import src/catalog/deleteDialog's public entry instead of ../catalog/deleteDialog/confirm; path aliases and dynamic imports obey the same boundary.",
 	].sort(),
