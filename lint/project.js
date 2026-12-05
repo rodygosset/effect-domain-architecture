@@ -3,7 +3,8 @@ import path from "node:path"
 import ts from "../typescript.js"
 import { loadConfig } from "../config.js"
 import { isEffectUiProject, viewModuleOf } from "./effectUi.js"
-import { globMatcher } from "./glob.js"
+import { globMatcher, rootOf, scanGlob } from "./glob.js"
+import { moduleNamesOf } from "./moduleNames.js"
 
 /** The project's `architecture.config.ts`, read once when oxlint loads the plugin. Rule options win over it. */
 export const project = await loadConfig()
@@ -45,13 +46,45 @@ const relativePath = (file) => path.relative(process.cwd(), file).replaceAll("\\
 const isOwnFrontendFile = (relative) =>
 	!relative.startsWith("..") && !relative.split("/").includes("node_modules") && isFrontendFile(relative)
 
+const packages = new Map()
+
+/**
+ * Where `file`, an absolute path, sits among the project's packages: `root`, the absolute path of the source folder of
+ * `sourceRoots` that holds it, and `files`, the absolute paths of that folder's TypeScript files. Both are empty for a
+ * file outside every source folder. Each folder is read once.
+ */
+export function packageAt(file) {
+	const folder = rootOf(project.sourceRoots, relativePath(file))
+	if (folder === undefined) return { root: undefined, files: [] }
+	const root = path.resolve(folder)
+	if (!packages.has(root))
+		packages.set(
+			root,
+			scanGlob("**/*.{ts,tsx}", root).map((relative) => path.join(root, relative))
+		)
+	return { root, files: packages.get(root) }
+}
+
+/**
+ * The names a module may read as, the preferred one first: its file's name, or its folder's and file's when another
+ * module of its package shares the file's name. See `moduleNamesOf` in `moduleNames.js`.
+ */
+export function moduleNamesAt(file) {
+	const { root, files } = packageAt(file)
+	return moduleNamesOf(file, root, files)
+}
+
 /**
  * The view module at `file`, an absolute path, or `undefined`. Only an Effect UI frontend has view modules, and only
  * its own files: see `viewModuleOf` in `effectUi.js`. `text` is the file's content when the caller already has it.
+ * `name` is the name the module reads as, and `names` every name its exports may carry, as `moduleNamesAt` gives them.
  */
 export function viewModuleAt(file, text) {
 	if (!isEffectUiFrontend || !isOwnFrontendFile(relativePath(file))) return undefined
-	return viewModuleOf(file, text)
+	const module = viewModuleOf(file, text)
+	if (module === undefined) return undefined
+	const names = moduleNamesAt(file)
+	return { ...module, name: names[0], names }
 }
 
 const barrels = new Map()

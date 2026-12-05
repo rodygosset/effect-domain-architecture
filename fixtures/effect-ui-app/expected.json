@@ -9,6 +9,6 @@
 	"program": {
 		"src/page/home/model.ts": ["public-slice-import"]
 	},
-	"naming": [],
+	"naming": ["Name it src/cart/totals.ts", "Move it to src/cart/lineSheet/lineSheet.ts"],
 	"namingAccepts": ["src/view/index.ts", "src/page/index.ts", "src/page/home/index.ts", "src/domain/index.ts"]
 }

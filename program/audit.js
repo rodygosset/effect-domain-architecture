@@ -1,5 +1,7 @@
 import path from "node:path"
 import { isEffectUiProject, viewModuleOf } from "../lint/effectUi.js"
+import { rootOf } from "../lint/glob.js"
+import { moduleNamesOf } from "../lint/moduleNames.js"
 import ts from "../typescript.js"
 import { compileLayout } from "./layout.js"
 import { auditOptionality } from "./optionality.js"
@@ -108,7 +110,15 @@ export function auditProgram(root, config, extensions = []) {
 				? statement.declarationList.declarations.map((declaration) => name(declaration.name))
 				: [name(statement.name)]
 		)
-		return names.length === 1 && names[0] === path.basename(file, ".ts")
+		if (names.length !== 1) return false
+		const [only] = names
+		// `inventory/notify.ts` may export `inventoryNotify`, the name it reads as with its folder.
+		return (
+			only === path.basename(file, ".ts") ||
+			moduleNames(file).some(
+				(module) => only === module || only === `${module[0].toLowerCase()}${module.slice(1)}`
+			)
+		)
 	}
 	/**
 	 * A view module of an Effect UI frontend, which callers import by name and whose exports carry its name. It is no
@@ -128,6 +138,27 @@ export function auditProgram(root, config, extensions = []) {
 				layout.isSource(source.fileName)
 		)
 	const sourceByPath = new Map(sources.map((source) => [path.resolve(source.fileName), source]))
+	/** The folder of `sourceRoots` that holds a file, as an absolute path, or `undefined`. */
+	const packageRootOf = (file) => {
+		const folder = rootOf(config.sourceRoots ?? ["src"], layout.relative(file))
+		return folder === undefined ? undefined : path.resolve(root, folder)
+	}
+	/** The source files of each package, by the absolute path of its folder in `sourceRoots`. */
+	const packageFiles = new Map()
+	for (const file of sourceByPath.keys()) {
+		const packageRoot = packageRootOf(file)
+		if (packageRoot === undefined) continue
+		if (!packageFiles.has(packageRoot)) packageFiles.set(packageRoot, [])
+		packageFiles.get(packageRoot).push(file)
+	}
+	/**
+	 * The names a module may read as, the preferred first: its file's name, or its folder's and file's names when
+	 * another module of its package shares its file's name, as `InventoryQueries` for `inventory/queries.ts`.
+	 */
+	function moduleNames(file) {
+		const packageRoot = packageRootOf(file)
+		return moduleNamesOf(path.resolve(file), packageRoot, packageFiles.get(packageRoot) ?? [])
+	}
 	const findings = []
 	const recorded = new Set()
 	function report(source, node, rule, message) {
@@ -420,7 +451,8 @@ export function auditProgram(root, config, extensions = []) {
 				)
 		}
 		if (presentation || libNamespace || conceptModule || frontendModule) {
-			const words = moduleWords(path.basename(file, ".ts"))
+			// A module reads as its file's name, or as its folder's and file's names, so an export repeats either.
+			const wordLists = [path.basename(file, ".ts"), ...moduleNames(file)].map(moduleWords)
 			for (const statement of source.statements) {
 				const declarations = ts.isVariableStatement(statement)
 					? statement.declarationList.declarations
@@ -433,11 +465,13 @@ export function auditProgram(root, config, extensions = []) {
 				for (const declaration of declarations) {
 					const symbol = name(declaration.name)
 					if (!symbol) continue
-					if (
-						repeatsModule(symbol, words) ||
-						((conceptModule || presentation || frontendModule) &&
-							[...verbs].some((verb) => symbol === `${verb}${words.join("")}`))
+					const words = wordLists.find(
+						(words) =>
+							repeatsModule(symbol, words) ||
+							((conceptModule || presentation || frontendModule) &&
+								[...verbs].some((verb) => symbol === `${verb}${words.join("")}`))
 					)
+					if (words !== undefined)
 						report(
 							source,
 							declaration,
@@ -462,7 +496,7 @@ export function auditProgram(root, config, extensions = []) {
 			const frontendNamespace = isFrontendNamespace(resolved)
 			if (!concept && !frontendNamespace) continue
 			const moduleBase = path.basename(target, ".ts")
-			const alias = `${moduleBase[0].toUpperCase()}${moduleBase.slice(1)}`
+			const alias = moduleNames(resolved)[0]
 			const bindings = ts.isImportDeclaration(statement) ? statement.importClause?.namedBindings : undefined
 			const isNamespace = ts.isImportDeclaration(statement)
 				? bindings !== undefined && ts.isNamespaceImport(bindings) && !statement.importClause?.name

@@ -105,7 +105,7 @@ Playwright tests cover the journeys that would stop someone using the app, such 
 
 ## Put each test beside its module
 
-Name a test `<module>.test.ts`, beside the module it tests. `effect-domain check-naming` fails a test with no module of that name. `naming.orphanTests` in `architecture.config.ts` lists the exceptions, such as a test that compares two modules. Only Playwright tests live apart, in `e2e/`.
+Name a test `<module>.test.ts`, beside the module it tests. `effect-domain check-naming` fails a test with no module of that name. A component's Scene, Story and Play tests take their kind after the module's name, as `orderSheet.scene.test.ts`, or the kind alone, as `scene.test.ts`, in the component's own folder. [NAMING.md](NAMING.md#give-a-component-with-tests-its-own-folder) says when a component takes a folder. `naming.orphanTests` in `architecture.config.ts` lists the exceptions, such as a test that compares two modules. Only Playwright tests live apart, in `e2e/`.
 
 ## Remove tests that protect nothing
 

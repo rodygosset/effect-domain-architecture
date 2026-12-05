@@ -1,4 +1,5 @@
-import { viewModuleAt, viewReexportsAt } from "../project.js"
+import path from "node:path"
+import { moduleNamesAt, viewModuleAt, viewReexportsAt } from "../project.js"
 import { resolverFor } from "../resolve.js"
 
 /** Names a service module exports, which say nothing once they leave it: `Orders.Service`, never `Service`. */
@@ -16,8 +17,11 @@ function isProjectModuleFor(cwd) {
 		resolve(specifier, containingFile)?.isProjectModule === true
 }
 
-/** The namespace a module reads as: its file name, or its folder's for an index, in PascalCase. */
-function namespaceOf(specifier) {
+/**
+ * The namespace a specifier reads as when it resolves to no file: its file name, or its folder's for an index, in
+ * PascalCase.
+ */
+function specifierNamespaceOf(specifier) {
 	const parts = specifier.split("/").filter((part) => part !== "" && part !== "." && part !== "..")
 	const last = parts.at(-1)?.replace(/\.[cm]?[jt]sx?$/, "")
 	const base = (last === "index" ? parts.at(-2) : last)?.replace(/^[#@]/, "") ?? "Module"
@@ -53,7 +57,13 @@ const rule = {
 		function check(node, source, specifiers, keyword) {
 			if (typeof source !== "string" || !isProjectModule(source, context.filename) || isViewModule(source)) return
 			const viewNames = viewNamesOf(source)
-			const namespace = namespaceOf(source)
+			// A module whose file name another module of its package shares reads as its folder's and file's names:
+			// import * as InventoryQueries from "#app/inventory/queries". An entry reads as the specifier names it.
+			const target = resolve(source, context.filename)
+			const namespace =
+				target?.isProjectModule === true && !/^index\.[cm]?[jt]sx?$/.test(path.basename(target.file))
+					? moduleNamesAt(target.file)[0]
+					: specifierNamespaceOf(source)
 			const fix =
 				keyword === "import"
 					? `import * as ${namespace} from "${source}"`

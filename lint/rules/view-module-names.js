@@ -33,7 +33,11 @@ const rule = {
 	create(context) {
 		const viewModule = viewModuleAt(context.filename, context.sourceCode.text)
 		if (viewModule === undefined) return {}
+		// A module whose file name another module of its package shares reads as its folder's and file's names, as
+		// InventoryRow for inventory/row.ts. Its exports may carry either name, and messages give the preferred one.
 		const module = viewModule.name
+		const startsWithModule = (name) => viewModule.names.some((each) => startsWithName(name, each))
+		const holdsModule = (name) => viewModule.names.some((each) => holdsName(name, each))
 		return {
 			Program(program) {
 				const nodes = exportNodes(program)
@@ -41,12 +45,12 @@ const rule = {
 					const node = nodes.get(entry.name)
 					if (node === undefined) continue
 					// view-function-names reports a view function named in lowercase, with the name to give it.
-					if (entry.isView && /^[A-Z]/.test(entry.name) && !startsWithName(entry.name, module))
+					if (entry.isView && /^[A-Z]/.test(entry.name) && !startsWithModule(entry.name))
 						context.report({
 							node,
 							message: `${entry.name} is a view function this view module exports. Effect UI's kit names a module's main view function after the module and starts each other one with it: Button.ts exports Button, and Dialog.ts exports DialogTrigger. Name it ${module} if it is this module's main view function, or ${module}${entry.name}. See docs/NAMING.md, View functions.`,
 						})
-					else if (!entry.isView && !holdsName(entry.name, module))
+					else if (!entry.isView && !holdsModule(entry.name))
 						context.report({
 							node,
 							message: `${entry.name} is exported by a view module, which callers import by name, so the name must say which module it comes from. Put the module's name ${module} in it, as Effect UI's kit names ButtonProps in Button.ts and menuFilter in Menu.ts: ${/^[A-Z]/.test(entry.name) ? `${module}${entry.name}` : `${entry.name.replace(/^[a-z]+/, (verb) => `${verb}${module}`)} or ${module[0].toLowerCase()}${module.slice(1)}${capitalized(entry.name)}`}. See docs/NAMING.md, View functions.`,

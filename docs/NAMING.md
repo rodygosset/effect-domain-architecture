@@ -179,7 +179,7 @@ A function is a view function when its first parameter is typed as an Effect UI 
 
 ### Name a view module's exports for the module
 
-A view module is a module of the frontend that exports at least one view function and makes no component. Its name is its file's base name in PascalCase, so `orderRow.ts` is `OrderRow`. Every export of a view module carries that name, the way Effect UI's kit names its own. Its `Button.ts` exports `Button` and `ButtonProps`, and its `Dialog.ts` exports `DialogTrigger`. Callers import these names as they are, and each one still says which module it comes from.
+A view module is a module of the frontend that exports at least one view function and makes no component. Its name is its file's base name in PascalCase, so `orderRow.ts` is `OrderRow`. When another module of the package has the same file name, its name puts its folder's name first, as [Read a shared file name with its folder](#read-a-shared-file-name-with-its-folder) says, and its exports may carry either name. Every export of a view module carries that name, the way Effect UI's kit names its own. Its `Button.ts` exports `Button` and `ButtonProps`, and its `Dialog.ts` exports `DialogTrigger`. Callers import these names as they are, and each one still says which module it comes from.
 
 | Export of `orderRow.ts`           | Name                                               | Example                                     |
 | --------------------------------- | -------------------------------------------------- | ------------------------------------------- |
@@ -281,6 +281,37 @@ Name a module of related functions for what they produce or do, never for a bare
 | `decode.ts`                           | `ResponseDecoders.ts`      |
 | `helpers.ts`, `common.ts`, `types.ts` | the noun the helpers serve |
 
+### Never repeat the folder's name in a file's name
+
+A camelCase file never starts with its folder's name. The folder already says it, and callers read the module with its folder's name, as the next section shows.
+
+| Don't write                     | Write                  | Callers read it as |
+| ------------------------------- | ---------------------- | ------------------ |
+| `inventory/inventoryQueries.ts` | `inventory/queries.ts` | `InventoryQueries` |
+| `quality/qualityCsv.ts`         | `quality/csv.ts`       | `QualityCsv`       |
+| `api/apiError.ts`               | `api/error.ts`         | `ApiError`         |
+
+The check compares whole camelCase words, so `orders/orderLines.ts` passes, because `order` is not `orders`. A test takes the new name with its module: `inventoryQueries.scene.test.ts` becomes `queries.scene.test.ts`. Three kinds of file keep the folder's words:
+
+- A file named exactly like its folder, such as `partSheet/partSheet.ts`, is that folder's main module, which its `index.ts` re-exports.
+- A file may start with a glossary term that starts with the folder's words. In `preventive/`, `preventiveTaskForm.ts` names the preventive task, a term of `domain-model.json`, so it passes. `preventiveQueries.ts` fails, because no term is `preventive queries`.
+- A PascalCase file, such as `ordering/OrderingApi.ts`, is named for its one class, schema, service or component, which callers read by that name.
+
+`effect-domain check-naming` fails a camelCase file that starts with its folder's words, and names the file it should be.
+
+### Read a shared file name with its folder
+
+A module's namespace is its file's name in PascalCase, so `partCsv.ts` is `PartCsv`. When another module of the same package has the same file name, the file name alone could be either, so the namespace puts the folder's name first.
+
+```ts
+import * as CatalogQueries from "#app/catalog/queries"
+import * as InventoryQueries from "#app/inventory/queries"
+```
+
+A folder's main module takes the name of the folder above it, so `catalog/deleteDialog/deleteDialog.ts` reads as `CatalogDeleteDialog` when `inventory/deleteDialog/deleteDialog.ts` exists too. A PascalCase file always reads as its own name, so `Order.ts` stays `Order`.
+
+The checks accept either name and suggest the folder's name first when the file name is shared. `prefer-namespace-imports` writes `import * as InventoryQueries from "#app/inventory/queries"` in its message, and check-program does the same for `concept-namespace`. `module-prefix` rejects an export that repeats either name, such as `InventoryQueries.inventoryQueriesFor` or `InventoryQueries.queriesFor`. `view-module-names` accepts `InventoryRow` and `Row` as the main view function of `inventory/row.ts`.
+
 ### Never name a folder like a file beside it
 
 `./model` and `./model/Order` must not point at unrelated code. Keep a slice's state in `model.ts` and its domain nouns in `domain/`.
@@ -291,7 +322,22 @@ Name a module of related functions for what they produce or do, never for a bare
 
 ### Give each module in a package its own name
 
-Two modules in one package never share a name, so a search for `pagination.ts` finds one file. Ports and their adapters repeat on purpose (below), and so do the role files of a frontend program split by role: `model.ts`, `message.ts`, `update.ts`, `view.ts`, `command.ts` or `commands.ts`, `query.ts` for its queries, `mutation.ts` for the saves it sends, `form.ts` for its form, `program.ts` for the code that wires it to its runtime, and `subscription.ts` or `subscriptions.ts`. Each frontend slice repeats its `client.ts`, `atoms.ts` and `runtime.ts`.
+Two modules in one package never read as the same name. A camelCase module reads with its folder's name, as the section above says, so `inventory/queries.ts` and `catalog/queries.ts` are `InventoryQueries` and `CatalogQueries` and may both exist. `inventory/partSearch.ts` and `inventoryPart/search.ts` both read as `InventoryPartSearch`, and `effect-domain check-naming` fails them. A PascalCase file reads as its own name, so two `Order.ts` files in one package fail. Ports and their adapters repeat on purpose (below), and so do the role files of a frontend program split by role: `model.ts`, `message.ts`, `update.ts`, `view.ts`, `command.ts` or `commands.ts`, `query.ts` for its queries, `mutation.ts` for the saves it sends, `form.ts` for its form, `program.ts` for the code that wires it to its runtime, and `subscription.ts` or `subscriptions.ts`. Each frontend slice repeats its `client.ts`, `atoms.ts` and `runtime.ts`.
+
+### Give a component with tests its own folder
+
+In an Effect UI frontend, a component with tests or helpers of its own lives in a folder named for it. The folder holds the component, its `index.ts`, its helpers, and its tests named for their kind:
+
+```txt
+inventory/partSheet/index.ts           export * as PartSheet from "./partSheet"
+inventory/partSheet/partSheet.ts       the component
+inventory/partSheet/partForm.ts        a helper only this component uses
+inventory/partSheet/scene.test.ts      its Scene tests
+inventory/partSheet/story.test.ts      its Story tests
+inventory/partSheet/play.test.ts       its Play tests
+```
+
+`effect-domain check-naming` fails a module that makes a component and has a `<name>.scene.test.ts`, `<name>.story.test.ts` or `<name>.play.test.ts` beside it, outside a folder named `<name>`. Inside that folder, it fails `partSheet.scene.test.ts` and asks for `scene.test.ts`. A module makes a component when it calls `Html.component`, `Component.make`, `Component.lazy` or `Component.provide`. A plain `<name>.test.ts` doesn't count, because it may test a helper that the module exports beside its component, as an app's `main.ts` does. No check can tell which helpers belong to one component, so review checks that they move with it.
 
 ### Add the kind when the noun alone misleads
 
@@ -321,7 +367,7 @@ A word in a term's `retire` list in `domain-model.json` fails `check:naming` in 
 
 ### Tests
 
-A test is `<module>.test.ts` beside its module. `naming.orphanTests` lists the exceptions, such as a test that compares two modules. [TESTING.md](TESTING.md) says what to test and how.
+A test is `<module>.test.ts` beside its module. A component's Scene, Story and Play tests are `<module>.scene.test.ts`, `<module>.story.test.ts` and `<module>.play.test.ts`, or `scene.test.ts`, `story.test.ts` and `play.test.ts` in the component's own folder. `naming.orphanTests` lists the exceptions, such as a test that compares two modules. [TESTING.md](TESTING.md) says what to test and how.
 
 ### Opt-in checks for UI code
 

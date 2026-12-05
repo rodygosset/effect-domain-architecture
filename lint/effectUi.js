@@ -278,6 +278,21 @@ function viewModuleIn(file, text) {
 	return { name: moduleNameOf(file), exports }
 }
 
+/**
+ * Whether a source file makes a component: it calls `Html.component(...)`, `Component.make(...)`, `Component.lazy(...)`
+ * or `Component.provide(...)`, also read through a package entry, as `Ui.Component.make(...)`.
+ */
+export function makesComponent(file, text) {
+	const source = ts.createSourceFile(
+		file,
+		text,
+		ts.ScriptTarget.Latest,
+		false,
+		file.endsWith("x") ? ts.ScriptKind.TSX : ts.ScriptKind.TS
+	)
+	return definesComponent(source, effectUiImports(source))
+}
+
 const cache = new Map()
 
 /**
