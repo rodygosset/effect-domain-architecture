@@ -33,7 +33,7 @@
 		"typescript.js"
 	],
 	"scripts": {
-		"test": "bun test/fixtures.test.js && bun test/install.test.js && bun test/checkModel.test.js && bun test/viewFunctionNames.test.js && bun test/viewModules.test.js && bun test/moduleNames.test.js",
+		"test": "bun test/fixtures.test.js && bun test/install.test.js && bun test/checkModel.test.js && bun test/viewFunctionNames.test.js && bun test/localViewNames.test.js && bun test/viewModules.test.js && bun test/moduleNames.test.js",
 		"check": "prettier --check ."
 	},
 	"peerDependencies": {

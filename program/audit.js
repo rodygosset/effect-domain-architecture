@@ -21,6 +21,7 @@ import {
 	slash,
 	verbs,
 } from "./syntax.js"
+import { auditViewNames } from "./viewNames.js"
 
 const browserNames = new Set([
 	"window",
@@ -800,10 +801,8 @@ export function auditProgram(root, config, extensions = []) {
 		}
 	}
 	for (const plugin of plugins) plugin.finish?.()
-	auditOptionality(
-		checker,
-		sources.filter((source) => !layout.isVendored(source.fileName)),
-		report
-	)
+	const owned = sources.filter((source) => !layout.isVendored(source.fileName))
+	auditOptionality(checker, owned, report)
+	if (effectUi) auditViewNames(checker, owned, report)
 	return findings
 }

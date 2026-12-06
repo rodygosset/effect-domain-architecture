@@ -49,20 +49,29 @@ type Builder<M> = Html.H<M>
 type Message = { readonly _tag: "Clicked" }
 
 export const view = <M>(h: Html.H<M>) => h.div // fails
-const moreView = <M>(h: Builder<M>) => h.button // fails
+export const moreView = <M>(h: Builder<M>) => h.button // fails
 export function row<M>(h: H<M>, label: string) { return h.li(label) } // fails
-const cell = function <M>(h: View.Helper<M, unknown>) { return h.td } // fails
-const line = (h: OpenTui.H<Message>) => h.text // fails
+export const cell = function <M>(h: View.Helper<M, unknown>) { return h.td } // fails
+export const line = (h: OpenTui.H<Message>) => h.text // fails
 export const Menu = {
 	item: <M>(h: Html.H<M>) => h.li, // fails
 	separator<M>(h: Html.H<M>) { return h.hr }, // fails
 	size: 3,
 }
-const badgeView = (h: Ui.View.Helper<unknown, unknown>) => h // fails
+export const badgeView = (h: Ui.View.Helper<unknown, unknown>) => h // fails
 const chip = (h: Ui.View.WithTags<unknown>) => h // fails
-const tagView = (<M>(h: Html.H<M>) => h.span) satisfies object // fails
-const pill = (<M>(h: Html.H<M>) => h.span) as unknown // fails
-const notEntry = (h: Ui.Other.Helper) => h
+export { chip }
+export const tagView = (<M>(h: Html.H<M>) => h.span) satisfies object // fails
+export const pill = (<M>(h: Html.H<M>) => h.span) as unknown // fails
+export const notEntry = (h: Ui.Other.Helper) => h
+// A view function the module keeps to itself is camelCase, which check-program checks.
+const sideView = <M>(h: Html.H<M>) => h.aside
+function footer<M>(h: Html.H<M>) { return h.footer }
+const Local = { item: <M>(h: Html.H<M>) => h.li }
+export function Page<M>(h: Html.H<M>) {
+	const inner = (nested: Html.H<M>) => nested.p
+	return h.main.children(inner(h), sideView(h), footer(h), Local.item(h))
+}
 
 export const View = <M>(h: Html.H<M>) => h.div
 export const Card = <M>(h: Html.H<M>) => h.section
@@ -97,7 +106,7 @@ assert.match(findings[5], /Menu\.item takes a view builder first/)
 assert.doesNotMatch(findings.join("\n"), /Name it View\b/)
 
 // In a view module, a module that exports a view function and makes no component, an exported view function takes the
-// module's name or starts with it. A private one only needs a capital.
+// module's name or starts with it. Lint leaves a private one to check-program.
 const listRow = `import type { Html } from "@effect/ui/html"
 
 export const view = <M>(h: Html.H<M>) => h.li
@@ -109,12 +118,7 @@ assert.deepEqual(
 	lint("view-module", { "package.json": effectUiPackage, "src/listRow.ts": listRow }).map((finding) =>
 		finding.replace(/^(\d+): (\w+) .* (Name it \w+\.).*$/, "$1 $2 $3")
 	),
-	[
-		"3 view Name it ListRow.",
-		"4 shellView Name it ListRowShell.",
-		"5 listRowCell Name it ListRowCell.",
-		"6 badgeView Name it Badge.",
-	],
+	["3 view Name it ListRow.", "4 shellView Name it ListRowShell.", "5 listRowCell Name it ListRowCell."],
 	"view-function-names in a view module"
 )
 
@@ -152,5 +156,5 @@ assert.deepEqual(
 
 fs.rmSync(projects, { recursive: true, force: true })
 process.stdout.write(
-	"view-function-names passed: lowercase view functions fail with a module-named suggestion in a view module, CapitalCase ones, component members and inline callbacks pass, and the rule runs only for an Effect UI frontend.\n"
+	"view-function-names passed: lowercase exported view functions fail with a module-named suggestion in a view module, CapitalCase ones, private ones, component members and inline callbacks pass, and the rule runs only for an Effect UI frontend.\n"
 )

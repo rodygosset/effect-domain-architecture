@@ -67,6 +67,30 @@ function functionOf(node) {
 
 const isCapitalCase = (name) => /^[A-Z]/.test(name)
 
+/** The local names a module exports: declarations marked `export`, and names in `export { … }` and `export default`. */
+function exportedNames(program) {
+	const names = new Set()
+	for (const statement of program.body) {
+		if (statement.type === "ExportNamedDeclaration") {
+			const declaration = statement.declaration
+			if (declaration?.type === "FunctionDeclaration" && declaration.id != null) names.add(declaration.id.name)
+			if (declaration?.type === "VariableDeclaration")
+				for (const declarator of declaration.declarations)
+					if (declarator.id.type === "Identifier") names.add(declarator.id.name)
+			if (statement.source == null)
+				for (const specifier of statement.specifiers)
+					if (specifier.local.type === "Identifier") names.add(specifier.local.name)
+		} else if (statement.type === "ExportDefaultDeclaration" && statement.declaration.type === "Identifier")
+			names.add(statement.declaration.name)
+	}
+	return names
+}
+
+/** Whether a declaration sits at the top of its module, where an export may name it. */
+const isTopLevel = (node) =>
+	node.parent?.type === "Program" ||
+	(node.parent?.type === "ExportNamedDeclaration" && node.parent.parent?.type === "Program")
+
 const capitalized = (name) => `${name[0].toUpperCase()}${name.slice(1)}`
 
 /**
@@ -87,7 +111,7 @@ const rule = {
 		type: "suggestion",
 		docs: {
 			description:
-				"Name view functions in CapitalCase, like components, as Effect UI's guide says: a function whose first parameter is a view builder (`Html.H<M>`, `OpenTui.H<M>`, `Native.H<M>`, `View.Helper` or `View.WithTags`) is `Card`, never `card` or `cardView`. An exported view function of a view module takes the module's name or starts with it, as `Button.ts` exports `Button` in Effect UI's kit. Applies only when the project's frontend is Effect UI.",
+				"Name exported view functions in CapitalCase, like components, as Effect UI's guide says: an exported function whose first parameter is a view builder (`Html.H<M>`, `OpenTui.H<M>`, `Native.H<M>`, `View.Helper` or `View.WithTags`) is `Card`, never `card` or `cardView`. An exported view function of a view module takes the module's name or starts with it, as `Button.ts` exports `Button` in Effect UI's kit. A view function the module keeps to itself is camelCase, which check-program's `local-view-names` checks. Applies only when the project's frontend is Effect UI.",
 		},
 		schema: [],
 	},
@@ -95,6 +119,7 @@ const rule = {
 		if (!isEffectUiFrontend) return {}
 		let imports = { namespaces: new Map(), builders: new Set(), entries: new Set() }
 		let aliases = new Map()
+		let exported = new Set()
 		/** The local names of the view functions the module exports, when it is a view module, and its name. */
 		const viewModule = viewModuleAt(context.filename, context.sourceCode.text)
 		const exportedViews = new Set(
@@ -145,12 +170,13 @@ const rule = {
 			Program(program) {
 				imports = effectUiImports(program)
 				aliases = typeAliases(program)
+				exported = exportedNames(program)
 				for (const statement of program.body) {
 					const declaration = statement.type === "ExportNamedDeclaration" ? statement.declaration : statement
 					if (declaration?.type !== "VariableDeclaration") continue
 					for (const declarator of declaration.declarations) {
 						const object = declarator.id.type === "Identifier" ? objectLiteral(declarator.init) : undefined
-						if (object === undefined) continue
+						if (object === undefined || !exported.has(declarator.id.name)) continue
 						for (const property of object.properties)
 							if (property.type === "Property" && !property.computed && isFunction(property.value)) {
 								const key = property.key.type === "Identifier" ? property.key.name : property.key.value
@@ -161,11 +187,18 @@ const rule = {
 				}
 			},
 			FunctionDeclaration(node) {
-				if (node.id != null) check(node.id, node, node.id.name)
+				if (node.id != null && isTopLevel(node) && exported.has(node.id.name))
+					check(node.id, node, node.id.name)
 			},
 			VariableDeclarator(node) {
 				const fn = node.parent.kind === "const" ? functionOf(node.init) : undefined
-				if (node.id.type === "Identifier" && fn !== undefined) check(node.id, fn, node.id.name)
+				if (
+					node.id.type === "Identifier" &&
+					fn !== undefined &&
+					isTopLevel(node.parent) &&
+					exported.has(node.id.name)
+				)
+					check(node.id, fn, node.id.name)
 			},
 		}
 	},

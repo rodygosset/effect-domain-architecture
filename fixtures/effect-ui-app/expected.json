@@ -12,9 +12,11 @@
 		"src/cart/components/LineSheet.ts": ["feature-components-import"],
 		"src/cart/lineQueries.ts": ["query-placement"],
 		"src/components/Card.ts": ["concept-namespace"],
+		"src/components/Menu.ts": ["local-view-names"],
 		"src/domain/cart.ts": ["domain-import"],
+		"src/ordering/components/OrderForm.ts": ["local-view-names"],
 		"src/ordering/orderSummary.ts": ["concept-namespace"],
-		"src/pages/orders/OrderPage.ts": ["page-import", "page-module"],
+		"src/pages/orders/OrderPage.ts": ["local-view-names", "page-import", "page-module"],
 		"src/queries/cartQueries.ts": ["query-import"]
 	},
 	"naming": [

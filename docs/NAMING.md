@@ -153,7 +153,7 @@ An object parameter is `options` for an optional settings object with a default,
 
 ## Constants
 
-`const` already marks a constant, so bindings are camelCase: `pageSize`. PascalCase is for Schemas, classes, services, components, and [view functions](#view-functions).
+`const` already marks a constant, so bindings are camelCase: `pageSize`. PascalCase is for Schemas, classes, services, components, and the [view functions](#view-functions) a module exports.
 
 Bind a duration as a `Duration` named for its use: `Duration.millis(300)`. A raw number may keep its unit: `retryDelayMs`. Declare a constant beside the code that uses it. A limit leads with `min` or `max`: `Order.maxLines`, not `orderMaxLines`. Names the environment or a spec owns stay: `process.env.PORT`, `"GET"`.
 
@@ -167,26 +167,50 @@ export const defaultPageSize = 50
 
 ## View functions
 
-In an Effect UI frontend, a view function takes a view builder first, `h: Html.H<M>`, and returns what it draws. Effect UI's guide says: "Name view functions in CapitalCase, like components (for example, `Card` and `Field`)." A call then reads like a child component.
+In an Effect UI frontend, a view function takes a view builder first, `h: Html.H<M>`, and returns what it draws. Effect UI's guide says: "Name view functions in CapitalCase, like components (for example, `Card` and `Field`)." A call to an exported one then reads like a child component.
 
 ```ts
-const Card = <M>(h: Html.H<M>) => h.section.class("card")
+export const Card = <M>(h: Html.H<M>) => h.section.class("card")
 
 Card(h).children(h.h2("Order total"))
 ```
 
 A function is a view function when its first parameter is typed as an Effect UI view builder. That is `Html.H<M>`, `OpenTui.H<M>`, `Native.H<M>`, `H<M>` imported from Effect UI, `View.Helper`, `View.WithTags`, or a type alias in the same module that names one of these. A module may read them through a namespace of a package entry, as `Ui.View.Helper` after `import * as Ui from "@effect/ui"`.
 
+### Name what a module keeps to itself in camelCase
+
+A function, a fragment or a value that draws with `h` and that its module doesn't export is camelCase, named for what it draws, with no `View` suffix. Effect UI names its own this way: `NoteEditor.ts` keeps the fragment `discardDialog` to itself and calls it as `discardDialog(h, open)`. A helper inside a component's `view`, a fragment made with `Def.fragment` and a view function the module doesn't export all follow it. PascalCase then marks what other modules import, and `View` marks one thing only: a component's own view, made with `Def.view`, as Effect UI's `noteEditorView`.
+
+```ts
+// Don't write
+const totalView = OrderDef.fragment((h, amount: Money) => h.p(Money.format(amount)))
+const orderView = OrderDef.view((h, model) => {
+	const RowView = (line: OrderLine) => h.li(line.label)
+	return h.div.children(h.ul.children(model.lines.map(RowView)), totalView(h, model.total))
+})
+
+// Write
+const total = OrderDef.fragment((h, amount: Money) => h.p(Money.format(amount)))
+const orderView = OrderDef.view((h, model) => {
+	const row = (line: OrderLine) => h.li(line.label)
+	return h.div.children(h.ul.children(model.lines.map(row)), total(h, model.total))
+})
+```
+
+When the plain name is taken in the same scope, as a `row` that holds data, pick the name that says what's specific to this one, such as `failureRow`. Never shadow a name from an outer scope.
+
+`effect-domain check-program` reads the types to find what draws: a function or fragment whose return type is an Effect UI node or builder, or an array of them, and a value of such a type. A `null`, `undefined`, `false` or text beside the node still counts. It fails one that its module keeps to itself and whose name is PascalCase or ends in `View` (`local-view-names`), unless it is a `Def.view` that ends in `View`. It leaves out parameters, the members of the object passed to `make`, such as `view` and `update`, and components.
+
 ### Name a view module's exports for the module
 
 A view module is a module of the frontend that exports at least one view function and makes no component. Its name is its file's base name in PascalCase, so `orderRow.ts` is `OrderRow`. Its exports may also carry its folder's name in front, as `InventoryRow` in `inventory/row.ts`. Every export of a view module carries that name, the way Effect UI's kit names its own. Its `Button.ts` exports `Button` and `ButtonProps`, and its `Dialog.ts` exports `DialogTrigger`. Callers import these names as they are, and each one still says which module it comes from.
 
-| Export of `orderRow.ts`           | Name                                               | Example                                     |
-| --------------------------------- | -------------------------------------------------- | ------------------------------------------- |
-| The main view function            | The module's name                                  | `OrderRow`                                  |
-| Any other view function           | The module's name, then what it draws              | `OrderRowTotal`, not `Total` or `totalView` |
-| A type, constant or helper        | A name that holds the module's words, in order     | `OrderRowTone`, `toOrderRowClassName`       |
-| A view function it doesn't export | What it draws, in CapitalCase, with no `View` part | `Total`                                     |
+| Export of `orderRow.ts`           | Name                                             | Example                                     |
+| --------------------------------- | ------------------------------------------------ | ------------------------------------------- |
+| The main view function            | The module's name                                | `OrderRow`                                  |
+| Any other view function           | The module's name, then what it draws            | `OrderRowTotal`, not `Total` or `totalView` |
+| A type, constant or helper        | A name that holds the module's words, in order   | `OrderRowTone`, `toOrderRowClassName`       |
+| A view function it doesn't export | What it draws, in camelCase, with no `View` part | `total`                                     |
 
 Each exported view function starts with the module's name. In an Effect UI app, the module also exports its main view function, named like its file, as [Name a component or view module for what it draws](#name-a-component-or-view-module-for-what-it-draws) says.
 
@@ -234,13 +258,13 @@ Code that imports through the barrel imports by name too. `import { OrderRow } f
 
 These rules run only when the project's frontend is Effect UI. That is when a `package.json` of the project or of its frontend depends on `@effect/ui`, or when `frontend.framework` in `architecture.config.ts` is `"effect-ui"`. A view module is a file under `frontend.app`, `frontend.root` or `frontend.pages`, or any file of the project when the config sets none of them.
 
-| Rule                        | Preset          | What it reports                                                                                                                                                                                                                                            |
-| --------------------------- | --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `view-function-names`       | `style.json`    | A view function whose name starts in lowercase. It checks function declarations, functions bound to a `const`, and function members of an object a module-level `const` holds. Its message gives the module's name for a view module's exported functions. |
-| `view-module-names`         | `style.json`    | An exported view function that doesn't start with the module's name. In a view module, any other export whose name doesn't hold the module's words. In a component module, a component, a Schema or a `NoDeps` export that doesn't start with it.          |
-| `view-module-named-imports` | `contexts.json` | `import * as` or `export * as` of a component or view module, `import * as` of a barrel that re-exports one, and an export of one renamed as it is imported or re-exported, directly or through a barrel.                                                  |
+| Rule                        | Preset          | What it reports                                                                                                                                                                                                                                                   |
+| --------------------------- | --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `view-function-names`       | `style.json`    | An exported view function whose name starts in lowercase. It checks function declarations, functions bound to a `const`, and function members of an object an exported `const` holds. Its message gives the module's name for a view module's exported functions. |
+| `view-module-names`         | `style.json`    | An exported view function that doesn't start with the module's name. In a view module, any other export whose name doesn't hold the module's words. In a component module, a component, a Schema or a `NoDeps` export that doesn't start with it.                 |
+| `view-module-named-imports` | `contexts.json` | `import * as` or `export * as` of a component or view module, `import * as` of a barrel that re-exports one, and an export of one renamed as it is imported or re-exported, directly or through a barrel.                                                         |
 
-The `init`, `update` and `view` members of the object passed to a component's `make`, and callbacks passed as arguments, keep their names. For a component or view module, and for what a barrel re-exports from one, `prefer-namespace-imports` reports nothing, `no-leaf-reexports` accepts a bare `export *` in an entry, and check-program doesn't read it as a namespace, even when `frontend.namespaceModules` lists it or it sits in a `presentation/` folder.
+A view function the module keeps to itself is camelCase, and check-program checks it (`local-view-names`), as [Name what a module keeps to itself in camelCase](#name-what-a-module-keeps-to-itself-in-camelcase) says. The `init`, `update` and `view` members of the object passed to a component's `make`, and callbacks passed as arguments, keep their names. For a component or view module, and for what a barrel re-exports from one, `prefer-namespace-imports` reports nothing, `no-leaf-reexports` accepts a bare `export *` in an entry, and check-program doesn't read it as a namespace, even when `frontend.namespaceModules` lists it or it sits in a `presentation/` folder.
 
 `view-module-named-imports` doesn't check a view module read through a barrel that another barrel re-exports as a namespace. After `export * as Views from "../view"` in one barrel, `import { Views } from "../kit"` and `Views.OrderRow` pass. Re-export the barrel with a bare `export *` instead.
 

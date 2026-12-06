@@ -1,3 +1,4 @@
 {
-	"extends": ["../../lint/presets/core.json", "../../lint/presets/contexts.json", "../../lint/presets/style.json"]
+	"extends": ["../../lint/presets/core.json", "../../lint/presets/contexts.json", "../../lint/presets/style.json"],
+	"ignorePatterns": ["types/**"]
 }
