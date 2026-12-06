@@ -265,7 +265,7 @@ const program = Effect.gen(function* () {
 })
 ```
 
-Lint's `prefer-namespace-imports` rejects `import { X as Y }` and `export { X as Y } from` when the module is the project's own: a relative path, a `#` import from `package.json`, a `paths` alias of `tsconfig.json`, or a workspace package. It also rejects `Service` or `Shape` imported by name, renamed or not. A view module of an Effect UI frontend is imported by name instead, as [Import a view module by name](#import-a-view-module-by-name) says. A package from `node_modules` may still be renamed, because a library such as a component kit is often read by name: `import { Menu as KitMenu } from "@acme/ui-kit"` beside the app's own `Menu`. `import { default as Order }` reads a default export, so the rule skips it. [Read a module by its own name](#read-a-module-by-its-own-name) says which name a namespace takes.
+Lint's `prefer-namespace-imports` rejects `import { X as Y }` and `export { X as Y } from` when the module is the project's own: a relative path, a `#` import from `package.json`, a `paths` alias of `tsconfig.json`, or a workspace package. It also rejects `Service` or `Shape` imported by name, renamed or not. A view module of an Effect UI frontend is imported by name instead, as [Import a component or view module by name](#import-a-component-or-view-module-by-name) says. A package from `node_modules` may still be renamed, because a library such as a component kit is often read by name: `import { Menu as KitMenu } from "@acme/ui-kit"` beside the app's own `Menu`. `import { default as Order }` reads a default export, so the rule skips it. [Read a module by its own name](#read-a-module-by-its-own-name) says which name a namespace takes.
 
 ## Files
 
