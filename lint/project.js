@@ -2,7 +2,7 @@ import fs from "node:fs"
 import path from "node:path"
 import ts from "../typescript.js"
 import { loadConfig } from "../config.js"
-import { isEffectUiProject, viewModuleOf } from "./effectUi.js"
+import { isEffectUiProject, moduleNameOf, uiModuleOf } from "./effectUi.js"
 import { globMatcher, rootOf } from "./glob.js"
 import { contextEntriesOf, moduleNamesOf } from "./moduleNames.js"
 
@@ -90,25 +90,38 @@ export function namespaceReexportsAt(file) {
 }
 
 /**
- * The view module at `file`, an absolute path, or `undefined`. Only an Effect UI frontend has view modules, and only
- * its own files: see `viewModuleOf` in `effectUi.js`. `text` is the file's content when the caller already has it.
- * `name` is the module's own name, and `names` every name its exports may carry, as `moduleNamesAt` gives them.
+ * The module drawn with `h` at `file`, an absolute path, or `undefined`: a component module or a view module. Only an
+ * Effect UI frontend has them, and only its own files: see `uiModuleOf` in `effectUi.js`. `text` is the file's content
+ * when the caller already has it. `name` is the module's own name, and `names` every name its exports may carry, as
+ * `moduleNamesAt` gives them. Callers import its exports by name.
  */
-export function viewModuleAt(file, text) {
+export function uiModuleAt(file, text) {
 	if (!isEffectUiFrontend || !isOwnFrontendFile(relativePath(file))) return undefined
-	const module = viewModuleOf(file, text)
+	const module = uiModuleOf(file, text)
 	if (module === undefined) return undefined
-	const names = moduleNamesAt(file)
+	// A component.ts, as an older layout named the module that makes the component its folder names, reads as that
+	// folder: the name check-naming asks the file to take.
+	const names =
+		path.basename(file).replace(/\.[cm]?tsx?$/, "") === "component"
+			? [moduleNameOf(path.dirname(file))]
+			: moduleNamesAt(file)
 	return { ...module, name: names[0], names }
+}
+
+/** The view module at `file`, an absolute path, or `undefined`: a module `uiModuleAt` reads as a view module. */
+export function viewModuleAt(file, text) {
+	const module = uiModuleAt(file, text)
+	return module?.kind === "view" ? module : undefined
 }
 
 const barrels = new Map()
 
 /**
- * What a barrel at `file`, an absolute path, re-exports from view modules: `modules`, the specifiers of the view
- * modules it re-exports, and `names`, each name it re-exports from one, mapped to that view module's name. It follows
+ * What a barrel at `file`, an absolute path, re-exports from component and view modules, as `uiModuleAt` reads them:
+ * `modules`, the specifiers of the modules it re-exports, and `names`, each name it re-exports from one, mapped to that
+ * module's name. It follows
  * `export *` and named re-exports, through other barrels too. `resolve` is `resolverFor(cwd)` of `resolve.js`.
- * Returns `undefined` for a view module, a module outside the frontend, or a module that re-exports none.
+ * Returns `undefined` for a component or view module, a module outside the frontend, or a module that re-exports none.
  *
  * A barrel re-exported as a namespace, as `export * as Views from "../view"`, adds nothing: its view functions are read
  * as `Views.Card`, and no rule follows them there.
@@ -134,7 +147,7 @@ function walkBarrel(file, resolve, stack) {
 function collectViewReexports(file, resolve, stack) {
 	const cutAt = new Set()
 	const none = { result: undefined, cutAt }
-	if (!isOwnFrontendFile(relativePath(file)) || viewModuleAt(file) !== undefined) return none
+	if (!isOwnFrontendFile(relativePath(file)) || uiModuleAt(file) !== undefined) return none
 	let text
 	try {
 		text = fs.readFileSync(file, "utf8")
@@ -151,23 +164,21 @@ function collectViewReexports(file, resolve, stack) {
 		const specifier = statement.moduleSpecifier.text
 		const target = resolve(specifier, file)
 		if (target?.isProjectModule !== true) continue
-		const viewModule = viewModuleAt(target.file)
+		const uiModule = uiModuleAt(target.file)
 		const clause = statement.exportClause
 		// `export * as Home from "./home"` of another barrel re-exports a namespace, not view functions.
-		if (viewModule === undefined && clause !== undefined && ts.isNamespaceExport(clause)) continue
+		if (uiModule === undefined && clause !== undefined && ts.isNamespaceExport(clause)) continue
 		let inner
-		if (viewModule === undefined) {
+		if (uiModule === undefined) {
 			const walked = walkBarrel(target.file, resolve, stack)
 			for (const barrel of walked.cutAt) cutAt.add(barrel)
 			inner = walked.result
 		}
-		if (viewModule === undefined && inner === undefined) continue
-		modules.push(...(viewModule === undefined ? inner.modules : [specifier]))
+		if (uiModule === undefined && inner === undefined) continue
+		modules.push(...(uiModule === undefined ? inner.modules : [specifier]))
 		/** The view module each name of the target comes from. */
 		const from =
-			viewModule === undefined
-				? inner.names
-				: new Map(viewModule.exports.map((entry) => [entry.name, viewModule.name]))
+			uiModule === undefined ? inner.names : new Map(uiModule.exports.map((entry) => [entry.name, uiModule.name]))
 		if (clause === undefined) for (const [name, module] of from) names.set(name, module)
 		else if (ts.isNamedExports(clause))
 			for (const element of clause.elements) {

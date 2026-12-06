@@ -3,14 +3,17 @@
  * files that are not PascalCase, `index.ts` files that are not entries, vague or repeated module names, context modules
  * named `*Layer` or `*Live`, words the glossary retires as whole words, tests with no module of their name beside them,
  * hook folders outside the shared hooks folder, component files not named for their export, command-line scripts
- * whose package script name does not match the file, camelCase files that repeat their folder's name or take it
- * whole, and Effect UI components with tests of their own outside a folder named for them. `architecture.config.ts` says where the code
- * lives.
+ * whose package script name does not match the file, and camelCase files that repeat their folder's name or take it
+ * whole. In an Effect UI app, it also fails what its layout rules out: a file or folder its root doesn't list, a module
+ * drawn with `h` that is not PascalCase, not named for its main export or outside the folders that hold them, and a
+ * page not named `<Name>Page.ts` or outside the folder its route's path names. `architecture.config.ts` says where the
+ * code lives.
  */
 import { NodeRuntime, NodeServices } from "@effect/platform-node"
 import { Effect, FileSystem, Path, Schema } from "effect"
 import { loadConfig } from "../config.js"
-import { isEffectUiProject, makesComponent } from "../lint/effectUi.js"
+import { appLayoutOf, pageFolderOf, routePathsIn } from "../lint/appLayout.js"
+import { isEffectUiProject, uiModuleOf, wordsOf } from "../lint/effectUi.js"
 import { globMatcher, rootOf, scanGlob } from "../lint/glob.js"
 import { fileNameOf, moduleStemOf, qualifiedNameOf, startsWithWords } from "../lint/moduleNames.js"
 
@@ -168,9 +171,8 @@ const withoutFolderName = (inside) => {
 }
 
 /**
- * Whether a camelCase file takes its folder's whole name, as `stockNameDialog/stockNameDialog.ts` and its tests
- * `stockNameDialog/stockNameDialog.scene.test.ts` do. The folder already names the module, so the file names what it
- * provides: `component.ts` for the module that makes the component, or `queries.ts` for a module of queries.
+ * Whether a camelCase file takes its folder's whole name, as `rows/rows.ts` and its test `rows/rows.test.ts` do. The
+ * folder already names the module, so the file names what it provides, as `queries.ts` for a module of queries.
  *
  * @param {string} file
  */
@@ -184,30 +186,25 @@ const isNamedLikeFolder = (file) => {
 const componentTestKinds = new Set(["scene", "story", "play"])
 
 /**
- * The modules a test may cover, by path without extension. `x.test.ts`, `x.scene.test.ts`, `x.story.test.ts` and
- * `x.play.test.ts` cover `x`. `scene.test.ts`, `story.test.ts`, `play.test.ts` and `component.test.ts` in a folder cover
- * the folder's `component.ts`, or its `index.ts`, unless a module of their own name sits beside them.
+ * The module a test covers, by path without extension. `x.test.ts`, `x.scene.test.ts`, `x.story.test.ts` and
+ * `x.play.test.ts` cover `x`.
  *
  * @param {string} test The test's path without `.test.ts`.
  */
-const testedModules = (test) => {
-	const folder = test.slice(0, test.lastIndexOf("/"))
+const testedModule = (test) => {
 	const name = test.slice(test.lastIndexOf("/") + 1)
-	// `x/x` too, so a test isn't reported twice while `x/x.ts` waits to become `x/component.ts`.
-	if (componentTestKinds.has(name))
-		return [test, `${folder}/component`, `${folder}/index`, `${folder}/${folder.split("/").at(-1)}`]
 	const kind = name.split(".").at(-1) ?? ""
-	return [componentTestKinds.has(kind) && name.includes(".") ? test.slice(0, -kind.length - 1) : test]
+	return componentTestKinds.has(kind) && name.includes(".") ? test.slice(0, -kind.length - 1) : test
 }
 
-/** The folders of the frontend, those the config sets. Every file is in the frontend when it sets none. */
-const frontendFolders = [layout.frontend.app, layout.frontend.root, layout.frontend.pages].filter(
-	(folder) => folder !== undefined
-)
-/** @param {string} file */
-const isFrontendFile = (file) =>
-	frontendFolders.length === 0 ||
-	frontendFolders.some((folder) => folder === "." || file.startsWith(`${folder.replace(/\/$/, "")}/`))
+/** A name's words in PascalCase, as `StockNameDialog` for `stockNameDialog`. */
+const pascal = (name) =>
+	wordsOf(name)
+		.map((word) => `${word[0]?.toUpperCase()}${word.slice(1)}`)
+		.join("")
+
+/** A file's name without its extension, as `PartPage` for `PartPage.ts`. */
+const baseOf = (file) => (file.split("/").at(-1) ?? "").replace(/\.[cm]?[jt]sx?$/, "")
 
 const program = Effect.gen(function* () {
 	const fs = yield* FileSystem.FileSystem
@@ -222,12 +219,30 @@ const program = Effect.gen(function* () {
 	/** @type {Array<string>} */
 	const problems = []
 	const isEffectUi = isEffectUiProject(process.cwd(), layout.frontend)
-	/** Whether `module`, one of `files`, makes an Effect UI component. */
-	const isComponent = (module) =>
+	/** The Effect UI app `frontend.app` names, whose layout docs/NAMING.md, Lay out an Effect UI app, states. */
+	const appLayout = appLayoutOf(layout.frontend, isEffectUi)
+	/**
+	 * The module drawn with `h` that `module`, one of `files` in the Effect UI app, is: a component or a view module.
+	 * `undefined` for any other module, a test, and every module outside the app.
+	 */
+	const uiModuleIn = (module) =>
 		Effect.gen(function* () {
-			if (!isEffectUi || !isFrontendFile(module) || !files.includes(module)) return false
-			return makesComponent(module, yield* fs.readFileString(module))
+			if (
+				appLayout?.inside(module) === undefined ||
+				!files.includes(module) ||
+				/\.test\.[cm]?[jt]sx?$/.test(module)
+			)
+				return undefined
+			return uiModuleOf(module, yield* fs.readFileString(module))
 		})
+	/**
+	 * Whether a file of the Effect UI app sits in a group folder of `components/` or `kit/`, as `components/form/`. Such
+	 * a folder sorts shared modules by topic, and each file keeps its full name, as `components/form/formFields.ts`.
+	 */
+	const isInGroupFolder = (file) => {
+		const segments = appLayout?.inside(file)?.split("/") ?? []
+		return segments.length > 2 && (segments[0] === "components" || segments[0] === "kit")
+	}
 	// A machine folder holds model.ts, message.ts and update.ts, and its index.ts is the machine's namespace.
 	const machineFolders = new Set(
 		files
@@ -255,7 +270,7 @@ const program = Effect.gen(function* () {
 			problems.push(
 				`${file}: "${name}" says what kind of code this is, not what it holds. Name it for its main export.`
 			)
-		const renamed = frameworkFiles.has(file) ? undefined : withoutFolderName(inside)
+		const renamed = frameworkFiles.has(file) || isInGroupFolder(file) ? undefined : withoutFolderName(inside)
 		if (renamed !== undefined) {
 			const folder = file.slice(0, file.lastIndexOf("/"))
 			problems.push(
@@ -265,28 +280,16 @@ const program = Effect.gen(function* () {
 		if (!frameworkFiles.has(file) && isNamedLikeFolder(file)) {
 			const folder = file.slice(0, file.lastIndexOf("/"))
 			const module = moduleStemOf(file)
-			const kind = path
-				.basename(file)
-				.slice(module.length + 1)
-				.replace(/\.?test\.[cm]?[jt]sx?$/, "")
 			const isTest = /\.test\.[cm]?[jt]sx?$/.test(file)
 			const tested = [`${folder}/${module}.ts`, `${folder}/${module}.tsx`].find((each) => files.includes(each))
-			const makesOne = tested !== undefined && (yield* isComponent(tested))
-			const component = fileNameOf(`${folder}/component.ts`)
-			if (isTest && componentTestKinds.has(kind))
-				problems.push(`${file}: the test repeats its folder's name. Name it ${folder}/${kind}.test.ts.`)
-			else if (isTest)
-				problems.push(
-					makesOne
-						? `${file}: the test repeats its folder's name. Name it ${folder}/component.test.ts, beside ${folder}/component.ts.`
-						: `${file}: the test repeats its folder's name. Name it for the module it tests, once that module is named for what it provides.`
-				)
-			else
-				problems.push(
-					makesOne
-						? `${file}: the file repeats its folder's name. It makes the component its folder names, so name it ${folder}/component.ts, which callers read as ${component}.`
-						: `${file}: the file repeats its folder's name. Name it for what it provides, as queries.ts for a module of queries.`
-				)
+			// A module drawn with h is PascalCase in an Effect UI app, which the layout check below reports.
+			const isDrawn = tested !== undefined && (yield* uiModuleIn(tested)) !== undefined
+			if (isDrawn) continue
+			problems.push(
+				isTest
+					? `${file}: the test repeats its folder's name. Name it for the module it tests, once that module is named for what it provides.`
+					: `${file}: the file repeats its folder's name. Name it for what it provides, as queries.ts for a module of queries.`
+			)
 		}
 		if (/(Layer|Live)$/.test(name) && layout.contexts.some((folder) => file.startsWith(`${folder}/`)))
 			problems.push(
@@ -407,46 +410,83 @@ const program = Effect.gen(function* () {
 
 	for (const file of files) {
 		const test = file.match(/^(.*)\.test\.tsx?$/)
+		if (test === null || orphanTests.has(file)) continue
+		const module = testedModule(test[1] ?? "")
+		const isCovered = (yield* fs.exists(`${module}.ts`)) || (yield* fs.exists(`${module}.tsx`))
 		// A test named like its folder is reported with the file names above.
-		if (test === null || orphanTests.has(file) || isNamedLikeFolder(file)) continue
-		const modules = testedModules(test[1] ?? "")
-		let isCovered = false
-		for (const module of modules)
-			isCovered ||= (yield* fs.exists(`${module}.ts`)) || (yield* fs.exists(`${module}.tsx`))
-		if (!isCovered)
+		if (!isCovered && !isNamedLikeFolder(file))
 			problems.push(
-				`${file}: a test sits beside the module it tests, as ${path.basename(modules[0] ?? "")}.ts. Name it for that module.`
+				`${file}: a test sits beside the module it tests, as ${path.basename(module)}.ts. Name it for that module.`
 			)
 	}
 
-	// An Effect UI component with Scene, Story or Play tests lives in a folder named for it: partSheet/index.ts,
-	// partSheet/component.ts, and its tests partSheet/scene.test.ts, story.test.ts and play.test.ts. A plain test, as
-	// main.test.ts, may test helpers of a module that also makes a component, so it doesn't count.
-	if (isEffectUi) {
-		const reported = new Set()
+	// The layout of an Effect UI app, as Effect UI's guide « Organizing an app » lays it out. See docs/NAMING.md, Lay
+	// out an Effect UI app.
+	if (appLayout !== undefined) {
+		const app = appLayout.app
+		const guide = "See docs/NAMING.md, Lay out an Effect UI app."
+		// The root holds only its root files and folders. An app at the project's root has no root of its own to check.
+		if (app !== "." && app !== "" && (yield* fs.exists(app)))
+			for (const name of (yield* fs.readDirectory(app)).filter((entry) => !entry.startsWith(".")).sort()) {
+				const entry = `${app}/${name}`
+				const isFolder = (yield* fs.stat(entry)).type === "Directory"
+				if (isFolder && !appLayout.isRootFolderAllowed(name))
+					problems.push(
+						`${entry}/: the root of an Effect UI app holds only the folders ${appLayout.rootFolders.map((folder) => `${folder}/`).join(", ")} and one folder per feature. List a feature's folder in frontend.features of architecture.config.ts, or move what it holds into those folders. ${guide}`
+					)
+				else if (!isFolder && !isExempt(entry) && !appLayout.isRootFileAllowed(name))
+					problems.push(
+						`${entry}: the root of an Effect UI app holds only ${appLayout.rootFiles.join(", ")}, their tests, and its folders. Move it into the folder that owns it: a feature's folder, components/, kit/, domain/ or queries/. ${guide}`
+					)
+			}
+		// Each page sits in the folder its route's static segments name. Only routes written as string literals count.
+		const routesFile = [`${app}/routes.ts`, `${app}/routes.tsx`].find((file) => files.includes(file))
+		const pageFolders = new Set(
+			routesFile === undefined
+				? []
+				: routePathsIn(routesFile, yield* fs.readFileString(routesFile)).map(pageFolderOf)
+		)
 		for (const file of files) {
-			const match = file.match(/^(.*)\/([^/.]+)\.(scene|story|play)\.test\.tsx?$/)
-			if (match === null || !isFrontendFile(file)) continue
-			const [, folder = "", name = "", kind = ""] = match
-			const module = [`${folder}/${name}.ts`, `${folder}/${name}.tsx`].find((candidate) =>
-				files.includes(candidate)
-			)
-			// A test named like its folder is reported with the file names above.
-			if (module === undefined || reported.has(module) || path.basename(folder) === name) continue
-			if (name === "component") {
-				problems.push(
-					`${file}: the component's folder already names it. Name the test ${folder}/${kind}.test.ts.`
-				)
+			const area = appLayout.areaOf(file)
+			if (area === undefined || /\.test\.[cm]?[jt]sx?$/.test(file) || frameworkFiles.has(file)) continue
+			const module = yield* uiModuleIn(file)
+			const base = baseOf(file)
+			const folder = file.slice(0, file.lastIndexOf("/"))
+			if (area.area === "pages") {
+				const pageFolder = area.segments.slice(1, -1).join("/")
+				if (!/^[A-Z][A-Za-z0-9]*Page$/.test(base))
+					problems.push(
+						`${file}: pages/ holds one file per route, named for its page component, as PartPage.ts. Move what this module holds into the feature that uses it or into components/, so the page only puts its route's screen together. ${guide}`
+					)
+				else if (module?.kind !== "component" || !module.exports.some((entry) => entry.name === base))
+					problems.push(`${file}: a page file makes its page component and exports it by its name, ${base}.`)
+				else if (pageFolders.size > 0 && !pageFolders.has(pageFolder))
+					problems.push(
+						`${file}: a page sits in the folder its route's path names, one folder per static segment. No route of ${routesFile} names pages/${pageFolder === "" ? "" : `${pageFolder}/`}: a param segment gets no folder, as /parts/:id is pages/parts/. ${guide}`
+					)
 				continue
 			}
-			if (!(yield* isComponent(module))) continue
-			reported.add(module)
-			// The folder takes the name the file has once it stops repeating its own folder's name.
-			const inside = module.slice((rootOf(layout.sourceRoots, module) ?? "").length + 1)
-			const target = moduleStemOf(withoutFolderName(inside) ?? name)
-			problems.push(
-				`${module}: a component with Scene, Story or Play tests lives in a folder named for it. Move it to ${folder}/${target}/component.ts, export it from ${folder}/${target}/index.ts, and name its tests in that folder scene.test.ts, story.test.ts and play.test.ts.`
-			)
+			if (module === undefined || base === "index") continue
+			const target = /^[A-Z]/.test(base) ? base : pascal(base === "component" ? path.basename(folder) : base)
+			if (!/^[A-Z]/.test(base))
+				problems.push(
+					`${file}: it draws with h, so it is PascalCase and named for its main export, as Effect UI names its components and views. Name it ${folder}/${target}.ts, export ${target} from it, and import it by name: import { ${target} } from "…". ${guide}`
+				)
+			else if (!module.exports.some((entry) => entry.name === base))
+				problems.push(
+					`${file}: it draws with h, so it is named for its main export. Export ${base} from it, or name the file for the component or view it exports. ${guide}`
+				)
+			const isPlaced =
+				area.area === "root" ||
+				area.area === "kit" ||
+				area.area === "components" ||
+				area.area === "test" ||
+				area.area === "other" ||
+				(area.area === "feature" && area.segments[1] === "components")
+			if (!isPlaced)
+				problems.push(
+					`${file}: it draws with h, so it lives in ${area.area === "feature" ? `${app}/${area.feature}/components/${target}.ts when only ${area.feature} uses it, ` : ""}components/ when several features or pages use it, or kit/ when it is unstyled and no feature owns it. ${guide}`
+				)
 		}
 	}
 

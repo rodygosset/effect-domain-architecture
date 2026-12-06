@@ -1,6 +1,7 @@
 import fs from "node:fs"
 import path from "node:path"
 import { pathToFileURL } from "node:url"
+import { appLayoutDefaults } from "./lint/appLayout.js"
 
 /** The file each project keeps at its root. It reads the contexts and the glossary from `domain-model.json`. */
 export const configFile = "architecture.config.ts"
@@ -25,11 +26,18 @@ export const withDefaults = (config) => ({
 	...config,
 	/**
 	 * `frontend.framework` names the UI framework, such as `"effect-ui"`. Leave it out and the lint plugin finds Effect UI
-	 * from a dependency on `@effect/ui`. Set it when that guess is wrong. In an Effect UI frontend, a view module, one
-	 * that exports a view function and makes no component, is imported by name. Listing it in
-	 * `frontend.namespaceModules` has no effect: check-program never reads a view module as a namespace.
+	 * from a dependency on `@effect/ui`. Set it when that guess is wrong.
+	 *
+	 * In an Effect UI frontend, a module drawn with `h`, one that makes a component or exports a view function, is
+	 * imported by name. Listing it in `frontend.namespaceModules` has no effect: check-program never reads it as a
+	 * namespace. In the app `frontend.app` names, every other camelCase module below its root is a namespace without
+	 * being listed.
+	 *
+	 * `frontend.rootFiles`, `frontend.rootFolders` and `frontend.features` list what the root of an Effect UI app holds:
+	 * its root files, as globs, its folders of each kind, and one folder per feature or context, such as `"inventory"`.
+	 * docs/NAMING.md, Lay out an Effect UI app, says what goes where.
 	 */
-	frontend: { namespaceModules: [], ...config.frontend },
+	frontend: { namespaceModules: [], ...appLayoutDefaults, ...config.frontend },
 	naming: {
 		exempt: ["**/*.d.ts"],
 		frameworkFiles: [],

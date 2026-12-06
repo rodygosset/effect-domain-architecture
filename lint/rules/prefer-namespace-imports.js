@@ -1,5 +1,5 @@
 import { namespaceIn, namespaceNamesOf } from "../moduleNames.js"
-import { contextEntries, namespaceReexportsAt, packageRootAt, viewModuleAt, viewReexportsAt } from "../project.js"
+import { contextEntries, namespaceReexportsAt, packageRootAt, uiModuleAt, viewReexportsAt } from "../project.js"
 import { resolverFor } from "../resolve.js"
 
 /** Names a service module exports, which say nothing once they leave it: `Orders.Service`, never `Service`. */
@@ -25,19 +25,22 @@ const rule = {
 		type: "suggestion",
 		docs: {
 			description:
-				"Read another module of the project through a namespace. Renaming a member of it as it comes in (`import { NotFoundError as OrderNotFoundError } from './Order'`) invents a second name for it, and `Service` or `Shape` imported by name loses the module that says which service it is. Packages from node_modules may still be renamed. A view module of an Effect UI frontend, and what a barrel re-exports from one, is imported by name instead, which `view-module-named-imports` checks.",
+				"Read another module of the project through a namespace. Renaming a member of it as it comes in (`import { NotFoundError as OrderNotFoundError } from './Order'`) invents a second name for it, and `Service` or `Shape` imported by name loses the module that says which service it is. Packages from node_modules may still be renamed. A component or view module of an Effect UI frontend, and what a barrel re-exports from one, is imported by name instead, which `view-module-named-imports` checks.",
 		},
 		schema: [],
 	},
 	create(context) {
 		const isProjectModule = isProjectModuleFor(context.cwd)
 		const resolve = resolverFor(context.cwd)
-		/** A view module of an Effect UI frontend, which is imported by name instead. */
+		/** A component or view module of an Effect UI frontend, which is imported by name instead. */
 		function isViewModule(source) {
 			const target = resolve(source, context.filename)
-			return target?.isProjectModule === true && viewModuleAt(target.file) !== undefined
+			return target?.isProjectModule === true && uiModuleAt(target.file) !== undefined
 		}
-		/** The names a barrel re-exports from view modules, which are imported by name and without an alias instead. */
+		/**
+		 * The names a barrel re-exports from component and view modules, which are imported by name and without an alias
+		 * instead.
+		 */
 		function viewNamesOf(source) {
 			const target = resolve(source, context.filename)
 			return target?.isProjectModule === true ? viewReexportsAt(target.file, resolve)?.names : undefined
@@ -48,7 +51,7 @@ const rule = {
 			const file = target?.isProjectModule === true ? target.file : undefined
 			return namespaceNamesOf(source, file, file === undefined ? undefined : packageRootAt(file), contextEntries)
 		}
-		/** Whether `source` is a module of the project read through a namespace, not a view module read by name. */
+		/** Whether `source` is a module of the project read through a namespace, not a module drawn with `h` read by name. */
 		const isNamespaceModule = (source) =>
 			typeof source === "string" && isProjectModule(source, context.filename) && !isViewModule(source)
 		/**
@@ -138,7 +141,8 @@ const rule = {
 				const imports = program.body.filter((node) => node.type === "ImportDeclaration")
 				const records = []
 				const locals = []
-				// A barrel of view modules is imported by name, as view-module-named-imports says, so its namespace isn't checked.
+				// A barrel of component or view modules is imported by name, as view-module-named-imports says, so its namespace
+				// isn't checked.
 				const isNamespaceRead = (source) => isNamespaceModule(source) && viewNamesOf(source) === undefined
 				for (const node of imports)
 					for (const specifier of node.specifiers)

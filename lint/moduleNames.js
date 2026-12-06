@@ -1,7 +1,6 @@
 /**
  * The names a module reads as. A module's name is its file's name in PascalCase, as `PartCsv` for `inventory/partCsv.ts`.
- * A `component.ts` reads as its folder's name, as `StockNameDialog` for `stockNameDialog/component.ts`, and so does an
- * `index.ts`.
+ * An `index.ts` reads as its folder's name.
  * Its qualified name puts its folder's name first, as `InventoryQueries` for `inventory/queries.ts`. A namespace import
  * takes the module's own name, and the qualified one only when another import of the same file reads as that name.
  * docs/NAMING.md, Files, states these rules.
@@ -42,23 +41,15 @@ const pascal = (words) => words.map((word) => `${word[0].toUpperCase()}${word.sl
 /** A file's name without its extension, as `partCsv` for `partCsv.ts` and `entry.server` for `entry.server.ts`. */
 const baseOf = (file) => path.basename(file).replace(/\.[cm]?[jt]sx?$/, "")
 
-/**
- * Whether a file is a folder's component module, `component.ts`: the module that makes the component its folder names.
- */
-export const isComponentModule = (file) => baseOf(file) === "component"
-
-/** The name a module takes from its path: its file's, or its folder's for an `index.ts` or a `component.ts`. */
-const ownNameOf = (file) =>
-	baseOf(file) === "index" || isComponentModule(file) ? path.basename(path.dirname(file)) : baseOf(file)
+/** The name a module takes from its path: its file's, or its folder's for an `index.ts`. */
+const ownNameOf = (file) => (baseOf(file) === "index" ? path.basename(path.dirname(file)) : baseOf(file))
 
 /**
- * The folder a module's name sits in: the file's folder, or the folder above for a `component.ts`, whose own folder is
- * its name. A file named exactly like its folder, which check-naming asks to rename, reads the same way meanwhile.
+ * The folder a module's name sits in: the file's folder. A file named exactly like its folder, which check-naming asks
+ * to rename, reads with the folder above meanwhile.
  */
 const ownFolderOf = (file) =>
-	isComponentModule(file) || path.basename(path.dirname(file)) === baseOf(file)
-		? path.dirname(path.dirname(file))
-		: path.dirname(file)
+	path.basename(path.dirname(file)) === baseOf(file) ? path.dirname(path.dirname(file)) : path.dirname(file)
 
 /**
  * The module a file belongs to, as `partSheet` for `partSheet.ts`, `partSheet.test.ts` and `partSheet.scene.test.ts`:
@@ -78,16 +69,12 @@ export const startsWithWords = (words, prefix) =>
 const isCamelCaseModule = (file) =>
 	/^[a-z]/.test(baseOf(file)) && baseOf(file) !== "index" && !/\.test$/.test(baseOf(file))
 
-/**
- * A file's name in PascalCase, or its folder's for an `index.ts` or a `component.ts`: `PartCsv` for
- * `inventory/partCsv.ts`, `TeamSheet` for `teamSheet/component.ts`.
- */
+/** A file's name in PascalCase, or its folder's for an `index.ts`: `PartCsv` for `inventory/partCsv.ts`. */
 export const fileNameOf = (file) => pascal(wordsOf(ownNameOf(file)))
 
 /**
- * The module's name with its folder's name first, as `InventoryQueries` for `inventory/queries.ts`. A `component.ts`
- * reads as its folder, so it takes the folder above: `catalog/deleteDialog/component.ts` is `CatalogDeleteDialog`. The
- * name stays the file's own when it already starts with that folder's words, when the file
+ * The module's name with its folder's name first, as `InventoryQueries` for `inventory/queries.ts`. The name stays the
+ * file's own when it already starts with that folder's words, when the file
  * is PascalCase or an `index.ts`, or when that folder is `root`, the source folder of its package.
  *
  * @param {string} file
@@ -159,8 +146,8 @@ function adapterNameOf(file) {
 /**
  * The two names a namespace import of a project module may take: `own`, the module's own name, and `qualified`, the
  * same with its parent folder's name in front. `file` is the module the specifier resolves to, or `undefined`, and
- * `root` the source folder of its package. A module's own name is its file's name in PascalCase, or its folder's for a
- * `component.ts` or an `index.ts`. The entry of a package, an `index.ts` at its source folder, reads as the specifier
+ * `root` the source folder of its package. A module's own name is its file's name in PascalCase, or its folder's for an
+ * `index.ts`. The entry of a package, an `index.ts` at its source folder, reads as the specifier
  * names it: `@acme/ordering` is `Ordering`.
  *
  * A context's entry in a folder of its own, as `inventory/contract/index.ts`, reads as its context's name: `Inventory`.

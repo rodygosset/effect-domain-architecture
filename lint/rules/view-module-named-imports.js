@@ -1,12 +1,19 @@
-import { isEffectUiFrontend, viewModuleAt, viewReexportsAt } from "../project.js"
+import { isEffectUiFrontend, uiModuleAt, viewReexportsAt } from "../project.js"
 import { resolverFor } from "../resolve.js"
 
 /** The name a specifier imports or exports, which a string literal may spell. */
 const nameOf = (node) => (node.type === "Identifier" ? node.name : node.value)
 
-/** The import to write instead: the module's main view function first, then its other view functions. */
+/**
+ * The import to write instead: the module's main export first, then its other view functions, or for a component
+ * module its other exports that carry its name, as `NoteEditorMessage`.
+ */
 function namedImport(viewModule, source, keyword) {
-	const views = viewModule.exports.filter((entry) => entry.isView).map((entry) => entry.name)
+	const views = viewModule.exports
+		.filter((entry) =>
+			viewModule.kind === "component" ? entry.name.startsWith(viewModule.name) || entry.isView : entry.isView
+		)
+		.map((entry) => entry.name)
 	const names = [
 		...views.filter((name) => name === viewModule.name),
 		...views.filter((name) => name !== viewModule.name),
@@ -15,14 +22,14 @@ function namedImport(viewModule, source, keyword) {
 	return `${keyword} { ${shown.join(", ")} } from "${source}"`
 }
 
-const guide = `Effect UI's kit names every export for its module, as Button.ts exports Button and ButtonProps, so a name alone says where it comes from. A component module is still imported as a namespace.`
+const guide = `Effect UI names every export for its module, as Button.ts exports Button and ButtonProps and NoteEditor.ts exports NoteEditor and NoteEditorMessage, so a name alone says where it comes from.`
 
 const rule = {
 	meta: {
 		type: "suggestion",
 		docs: {
 			description:
-				"Import a view module, a module of an Effect UI frontend that exports a view function and makes no component, by name: `import { Button, ButtonLink } from './button'`, never `import * as Button`. Re-export it with `export * from` or by name, never `export * as`, and never rename one of its exports on the way, even through a barrel. A barrel that re-exports a view module is imported by name too. Applies only when the project's frontend is Effect UI.",
+				"Import a module drawn with `h`, a module of an Effect UI frontend that makes a component or exports a view function, by name: `import { NoteEditor, NoteEditorMessage } from './NoteEditor'` and `import { Button, ButtonLink } from './Button'`, never `import * as NoteEditor`. Re-export it with `export * from` or by name, never `export * as`, and never rename one of its exports on the way, even through a barrel. A barrel that re-exports such a module is imported by name too. Applies only when the project's frontend is Effect UI.",
 		},
 		schema: [],
 	},
@@ -32,17 +39,17 @@ const rule = {
 		function viewModuleFor(source) {
 			if (typeof source !== "string") return undefined
 			const target = resolve(source, context.filename)
-			return target?.isProjectModule === true ? viewModuleAt(target.file) : undefined
+			return target?.isProjectModule === true ? uiModuleAt(target.file) : undefined
 		}
-		/** What a barrel re-exports from view modules, when `source` names such a barrel. */
+		/** What a barrel re-exports from component and view modules, when `source` names such a barrel. */
 		function barrelFor(source) {
 			if (typeof source !== "string") return undefined
 			const target = resolve(source, context.filename)
 			return target?.isProjectModule === true ? viewReexportsAt(target.file, resolve) : undefined
 		}
 		/**
-		 * Reports each specifier that renames an export of a view module. `moduleOf` gives the view module's name for an
-		 * export, or `undefined` for a name that comes from elsewhere.
+		 * Reports each specifier that renames an export of a component or view module. `moduleOf` gives that module's
+		 * name for an export, or `undefined` for a name that comes from elsewhere.
 		 */
 		function checkRenames(source, specifiers, keyword, moduleOf) {
 			for (const specifier of specifiers) {
@@ -52,11 +59,14 @@ const rule = {
 				if (inner !== "default" && outer !== inner && module !== undefined)
 					context.report({
 						node: specifier,
-						message: `Do not rename ${inner} as ${outer} on ${keyword}. ${inner} comes from a view module, whose exports already carry its name ${module}. ${guide} ${keyword === "import" ? "Import" : "Re-export"} ${inner} as it is from "${source}". See docs/NAMING.md, View functions.`,
+						message: `Do not rename ${inner} as ${outer} on ${keyword}. ${inner} comes from a module drawn with h, whose exports already carry its name ${module}. ${guide} ${keyword === "import" ? "Import" : "Re-export"} ${inner} as it is from "${source}". See docs/NAMING.md, Import a component or view module by name.`,
 					})
 			}
 		}
-		/** Checks an import or a re-export of a module that is no view module but may be a barrel of view modules. */
+		/**
+		 * Checks an import or a re-export of a module that is not drawn with `h` but may be a barrel of component and view
+		 * modules.
+		 */
 		function checkBarrel(node, keyword) {
 			const barrel = barrelFor(node.source.value)
 			if (barrel === undefined) return
@@ -73,7 +83,7 @@ const rule = {
 				if (specifier.type === "ImportNamespaceSpecifier")
 					context.report({
 						node: specifier,
-						message: `Do not import "${node.source.value}" as a namespace. It re-exports the view module${shown.length > 1 ? "s" : ""} ${shown.slice(0, 3).join(", ")}${shown.length > 3 ? ", …" : ""}. ${guide} Import what you use by name${example}. See docs/NAMING.md, View functions.`,
+						message: `Do not import "${node.source.value}" as a namespace. It re-exports the module${shown.length > 1 ? "s" : ""} drawn with h ${shown.slice(0, 3).join(", ")}${shown.length > 3 ? ", …" : ""}. ${guide} Import what you use by name${example}. See docs/NAMING.md, Import a component or view module by name.`,
 					})
 		}
 		return {
@@ -84,7 +94,7 @@ const rule = {
 					if (specifier.type === "ImportNamespaceSpecifier")
 						context.report({
 							node: specifier,
-							message: `Do not import the view module "${node.source.value}" as a namespace. ${guide} Write ${namedImport(viewModule, node.source.value, "import")}. See docs/NAMING.md, View functions.`,
+							message: `Do not import the ${viewModule.kind} module "${node.source.value}" as a namespace. ${guide} Write ${namedImport(viewModule, node.source.value, "import")}. See docs/NAMING.md, Import a component or view module by name.`,
 						})
 				checkRenames(
 					node.source.value,
@@ -99,7 +109,7 @@ const rule = {
 				if (viewModule === undefined) return
 				context.report({
 					node,
-					message: `Do not re-export the view module "${node.source.value}" as the namespace ${nameOf(node.exported)}. ${guide} Write export * from "${node.source.value}", or ${namedImport(viewModule, node.source.value, "export")}. See docs/NAMING.md, View functions.`,
+					message: `Do not re-export the ${viewModule.kind} module "${node.source.value}" as the namespace ${nameOf(node.exported)}. ${guide} Write export * from "${node.source.value}", or ${namedImport(viewModule, node.source.value, "export")}. See docs/NAMING.md, Import a component or view module by name.`,
 				})
 			},
 			ExportNamedDeclaration(node) {

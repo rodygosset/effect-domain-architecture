@@ -1,26 +1,42 @@
 {
 	"lint": {
-		"src/orderSummary.ts": ["effect-domain/prefer-namespace-imports"],
-		"src/page/home/model.ts": ["effect-domain/no-barrel-slice-import"],
-		"src/view/index.ts": ["effect-domain/view-module-named-imports"],
-		"src/view/menu.ts": ["effect-domain/view-function-names"],
-		"src/view/panel.ts": ["effect-domain/view-module-named-imports"],
-		"src/view/toolbar.ts": ["effect-domain/view-module-names"]
+		"src/components/index.ts": ["effect-domain/view-module-named-imports"],
+		"src/components/Menu.ts": ["effect-domain/view-function-names"],
+		"src/components/Panel.ts": ["effect-domain/view-module-named-imports"],
+		"src/components/Toolbar.ts": ["effect-domain/view-module-names"],
+		"src/kit/Listbox.ts": ["effect-domain/view-module-names"],
+		"src/ordering/orderSummary.ts": ["effect-domain/prefer-namespace-imports"],
+		"src/pages/HomePage.ts": ["effect-domain/view-module-named-imports"]
 	},
 	"program": {
-		"src/page/home/model.ts": ["public-slice-import"]
+		"src/cart/components/LineSheet.ts": ["feature-components-import"],
+		"src/cart/lineQueries.ts": ["query-placement"],
+		"src/components/Card.ts": ["concept-namespace"],
+		"src/domain/cart.ts": ["domain-import"],
+		"src/ordering/orderSummary.ts": ["concept-namespace"],
+		"src/pages/orders/OrderPage.ts": ["page-import", "page-module"],
+		"src/queries/cartQueries.ts": ["query-import"]
 	},
 	"naming": [
 		"Name it src/cart/totals.ts",
-		"Move it to src/cart/lineSheet/component.ts",
-		"name it src/checkout/component.ts"
+		"src/money.ts: the root of an Effect UI app holds only",
+		"src/widgets/: the root of an Effect UI app holds only the folders",
+		"Name it src/components/StatusDot.ts",
+		"lives in src/cart/components/CartBadge.ts",
+		"src/pages/orders/orderRows.ts: pages/ holds one file per route",
+		"No route of src/routes.ts names pages/orders/id/"
 	],
 	"namingAccepts": [
-		"src/view/index.ts",
-		"src/page/index.ts",
-		"src/page/home/index.ts",
-		"src/domain/index.ts",
-		"src/orderForm/",
-		"src/view/shell.ts"
+		"src/App.ts",
+		"src/entry.client.ts",
+		"src/styles.css",
+		"src/routes.ts:",
+		"src/components/index.ts",
+		"src/components/form/formFields.ts",
+		"src/ordering/components/",
+		"src/pages/HomePage.ts",
+		"src/pages/orders/OrderPage.ts",
+		"src/kit/",
+		"src/queries/"
 	]
 }

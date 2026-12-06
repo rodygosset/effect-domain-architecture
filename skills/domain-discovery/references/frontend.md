@@ -51,21 +51,28 @@ Effect UI builds each component from Schemas and pure `init`, `update` and `view
 | Model                                             | aggregate                                                | the Model holds what the user did, never a copy of fetched data or business state      |
 | Subscription, or a `Query.StreamService`          | a stream, such as a streaming query                      | each new value arrives as a message, or replaces the query's result                    |
 
-Target layout, following Effect UI's own guide to organizing an app:
+Target layout, following Effect UI's own guide to organizing an app. `effect-domain check-naming` and `check-program` check it once `frontend.app` names the app's root and `frontend.features` lists its features (`docs/NAMING.md`, Lay out an Effect UI app):
 
 ```
 <frontend>/src/
-  entry.ts                    BrowserHost.mount(App, ...), with platform Layers such as the HTTP client only
-  App.ts                      the root component
+  entry.client.ts             BrowserHost.mount(App, ...), with platform Layers such as the HTTP client only
+  App.ts                      the root component, the one module that imports pages
   routes.ts                   the app's routes
-  domain/                     Schemas the screens share, built from contract schemas
+  navigation.ts               Router.navigable over the routes
+  domain/                     Schemas and Query tags the screens share, built from contract schemas
   queries/
-    GetOrder.ts               one Query.Service per domain query, calling the client service
+    orderingQueries.ts        the context's Query.Service classes, calling the client service, read as OrderingQueries
+  kit/                        unstyled headless components no context owns
+  components/                 styled components and views that several contexts or pages use
   <context>/
-    services/OrderingClient.ts    the context's client service and its layers
-    checkoutForm/component.ts     a component, read as CheckoutForm, with the Command.Service it runs
-  pages/                      one component per route, in folders that mirror the URL
+    services/OrderingClient.ts       the context's client service and its layers
+    components/CheckoutForm.ts       a component, exported as CheckoutForm, with the Command.Service it runs
+    components/CheckoutForm.scene.test.ts
+    orderTotals.ts                   a pure module, read through a namespace
+  pages/                      one <Name>Page.ts per screen, in folders that mirror the URL
 ```
+
+A component or view module is PascalCase, named for its main export, and imported by name: `import { CheckoutForm, CheckoutFormMessage } from "#ordering/components/CheckoutForm"`. A pure module stays camelCase and is read through a namespace.
 
 A component provides the layers of its Commands and queries itself, with `Component.provide`. The entry module provides only platform layers, never a client service.
 

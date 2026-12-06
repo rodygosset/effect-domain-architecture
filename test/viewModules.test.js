@@ -74,22 +74,33 @@ const Icon = <M>(h: Html.H<M>) => h.i
 export { Icon as ButtonIcon }
 export { Inner } // fails
 `,
-	// A component module may export a view function of any name: it is no view module.
-	"src/order/summary.ts": `import { Html } from "@effect/ui/html"
+	// A component module names its component, its exported view functions and its Schemas for the module. Its
+	// Commands keep their own names.
+	"src/order/summary.ts": `import { Command, UiSchema } from "@effect/ui"
+import { Html } from "@effect/ui/html"
 
-export const Row = <M>(h: Html.H<M>) => h.li
-export const Summary = Html.component({ name: "Summary" }).make({ view: (h) => h.div })
+export const Row = <M>(h: Html.H<M>) => h.li // fails
+export const SummaryRow = <M>(h: Html.H<M>) => h.li
+export const SummaryMessage = UiSchema.TaggedEnum({ ClickedRow: {} })
+export const Message = UiSchema.TaggedEnum({ ClickedRow: {} }) // fails
+export class SaveSummary extends Command.Service<SaveSummary>()("order/SaveSummary", {}) {}
+export const SummaryNoDeps = Html.component({ name: "Summary" }).make({ view: (h) => h.div })
+export const Summary = SummaryNoDeps
+`,
+	"src/order/total.ts": `import { Html } from "@effect/ui/html"
+
+export const Component = Html.component({ name: "Total" }).make({ view: (h) => h.div }) // fails
 `,
 	// The same holds for a component made through a namespace of Effect UI's package entry.
 	"src/order/picker.ts": `import * as Ui from "@effect/ui"
 import type { Html } from "@effect/ui/html"
 
-export const Row = <M>(h: Html.H<M>) => h.li
+export const Row = <M>(h: Html.H<M>) => h.li // fails
 export const Picker = Ui.Component.make({ view: (h: Html.H<unknown>) => h.div })
 `,
 	"src/order/note.ts": `import * as UiHtml from "@effect/ui/html"
 
-export const Line = <M>(h: UiHtml.Html.H<M>) => h.p
+export const Line = <M>(h: UiHtml.Html.H<M>) => h.p // fails
 export const Note = UiHtml.Html.component({ name: "Note" }).make({ view: (h) => h.div })
 `,
 	// A view builder read through a namespace of the package entry makes a view module.
@@ -137,6 +148,16 @@ export * from "../../view/card" // [off]
 `,
 	"src/cycle/second/index.ts": `export * from "../first" // [on] [off]\n`,
 	"src/order/total.ts": `export const formatTotal = (total: number) => total.toFixed(2)\n`,
+	// A component module is imported by name, as a view module is.
+	"src/order/sheet.ts": `import { Html } from "@effect/ui/html"
+
+export const Sheet = Html.component({ name: "Sheet" }).make({ view: (h) => h.div })
+`,
+	"src/page/sheets.ts": `import * as OrderSheet from "../order/sheet" // [on]
+import { Sheet } from "../order/sheet"
+
+export const parts = [OrderSheet, Sheet]
+`,
 	"src/page/home.ts": `import { Button, ButtonLink as Link } from "../view/button" // [on] [off]
 import * as Card from "../view/card" // [on]
 import type * as Buttons from "../view/button" // [on] [off]
@@ -212,5 +233,5 @@ assert.deepEqual(
 
 fs.rmSync(projects, { recursive: true, force: true })
 process.stdout.write(
-	"view modules passed: exports carry the module's name, view modules are imported and re-exported by name, and the rules run only for an Effect UI frontend.\n"
+	"view modules passed: exports of view and component modules carry the module's name, both are imported and re-exported by name, and the rules run only for an Effect UI frontend.\n"
 )

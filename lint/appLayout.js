@@ -1,0 +1,115 @@
+/**
+ * The layout of an Effect UI app, as Effect UI's guide « Organizing an app » lays it out: a few root files, the folders
+ * `domain/`, `queries/`, `kit/`, `components/`, `pages/`, `api/` and `test/`, and one folder per feature or context.
+ * `frontend.app` in `architecture.config.ts` is the app's root, and `frontend.rootFiles`, `frontend.rootFolders` and
+ * `frontend.features` list what it holds. docs/NAMING.md, Lay out an Effect UI app, states the rules.
+ */
+import ts from "../typescript.js"
+import { wordsOf } from "./effectUi.js"
+import { globMatcher } from "./glob.js"
+
+/** What the root of an Effect UI app holds when `architecture.config.ts` doesn't say. */
+export const appLayoutDefaults = {
+	rootFiles: ["App.ts", "routes.ts", "navigation.ts", "entry.*.ts", "translations.ts", "styles.css"],
+	rootFolders: ["domain", "queries", "kit", "components", "pages", "api", "test"],
+	features: [],
+}
+
+/**
+ * The layout of the Effect UI app `frontend.app` names, or `undefined` when the frontend is no Effect UI app or the
+ * config sets no `frontend.app`. Paths are relative to the project root, with `/` between folders.
+ *
+ * @param {{ app?: string, rootFiles?: ReadonlyArray<string>, rootFolders?: ReadonlyArray<string>, features?: ReadonlyArray<string> }} frontend
+ * @param {boolean} isEffectUi
+ */
+export function appLayoutOf(frontend, isEffectUi) {
+	if (!isEffectUi || frontend.app === undefined) return undefined
+	const app = frontend.app.replace(/\/$/, "")
+	const rootFiles = frontend.rootFiles ?? appLayoutDefaults.rootFiles
+	const rootFolders = new Set(frontend.rootFolders ?? appLayoutDefaults.rootFolders)
+	const features = new Set(frontend.features ?? appLayoutDefaults.features)
+	const isRootFile = globMatcher(rootFiles)
+	/** A file's path inside the app, as `pages/parts/PartPage.ts`, or `undefined` for a file outside it. */
+	const inside = (file) => {
+		const relative = file.replaceAll("\\", "/")
+		if (app === "." || app === "") return relative.startsWith("..") ? undefined : relative
+		return relative.startsWith(`${app}/`) ? relative.slice(app.length + 1) : undefined
+	}
+	return {
+		app,
+		rootFiles,
+		rootFolders: [...rootFolders],
+		features: [...features],
+		inside,
+		/**
+		 * Whether a file of the app's root may sit there: a root file, or a test, as `App.scene.test.ts` or a Story test
+		 * of a flow that crosses pages.
+		 */
+		isRootFileAllowed: (name) => isRootFile(name) || /\.test\.[cm]?[jt]sx?$/.test(name),
+		/** Whether a folder of the app's root may sit there: one of `rootFolders` or of `features`. */
+		isRootFolderAllowed: (name) => rootFolders.has(name) || features.has(name),
+		/**
+		 * Where a file sits in the app: `area` is `"root"` for a file of the app's root, the root folder's name for one of
+		 * `rootFolders`, `"feature"` for a file of a feature's folder, and `"other"` for any other folder. `feature` names
+		 * the feature, and `path` the file's path inside the app. `undefined` for a file outside the app.
+		 */
+		areaOf(file) {
+			const path = inside(file)
+			if (path === undefined) return undefined
+			const segments = path.split("/")
+			if (segments.length === 1) return { area: "root", path, segments }
+			const [top = ""] = segments
+			if (rootFolders.has(top)) return { area: top, path, segments }
+			if (features.has(top)) return { area: "feature", feature: top, path, segments }
+			return { area: "other", path, segments }
+		},
+	}
+}
+
+/** Whether a call's expression is `Route.make`, also read through a namespace, as `Ui.Route.make`. */
+const isRouteMake = (expression) =>
+	ts.isPropertyAccessExpression(expression) &&
+	expression.name.text === "make" &&
+	((ts.isIdentifier(expression.expression) && expression.expression.text === "Route") ||
+		(ts.isPropertyAccessExpression(expression.expression) && expression.expression.name.text === "Route"))
+
+/**
+ * The paths of the routes `text`, a routes module, declares with `Route.make("/parts/:id", …)`. Only string literals
+ * count, so a path built at run time is not read.
+ *
+ * @param {string} file
+ * @param {string} text
+ * @returns {Array<string>}
+ */
+export function routePathsIn(file, text) {
+	const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, false, ts.ScriptKind.TS)
+	const paths = []
+	function visit(node) {
+		if (ts.isCallExpression(node) && isRouteMake(node.expression)) {
+			const [first] = node.arguments
+			if (first !== undefined && (ts.isStringLiteral(first) || ts.isNoSubstitutionTemplateLiteral(first)))
+				paths.push(first.text)
+		}
+		ts.forEachChild(node, visit)
+	}
+	visit(source)
+	return paths
+}
+
+/**
+ * The folder under `pages/` that a route's path names: its static segments in camelCase, as `workOrders/new` for
+ * `/work-orders/new` and `parts` for `/parts/:id`. A param segment and the catch-all `*` get no folder, so `/` and `/*`
+ * name `pages/` itself.
+ *
+ * @param {string} route
+ */
+export const pageFolderOf = (route) =>
+	route
+		.split("/")
+		.filter((segment) => segment !== "" && !segment.startsWith(":") && !segment.includes("*"))
+		.map((segment) =>
+			wordsOf(segment)
+				.map((word, index) => (index === 0 ? word : `${word[0]?.toUpperCase()}${word.slice(1)}`))
+				.join("")
+		)
+		.join("/")

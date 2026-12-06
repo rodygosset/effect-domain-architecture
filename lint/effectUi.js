@@ -74,11 +74,11 @@ export const wordsOf = (name) =>
 
 /**
  * The name a module reads as: its file's base name in PascalCase, as `ListRow` for `listRow.ts`, or its folder's for an
- * `index.ts` or a `component.ts`, as `TeamSheet` for `teamSheet/component.ts`.
+ * `index.ts`.
  */
 export function moduleNameOf(file) {
 	const base = path.basename(file).replace(/\.[cm]?[jt]sx?$/, "")
-	const name = base === "index" || base === "component" ? path.basename(path.dirname(file)) : base
+	const name = base === "index" ? path.basename(path.dirname(file)) : base
 	return wordsOf(name)
 		.map((word) => `${word[0].toUpperCase()}${word.slice(1)}`)
 		.join("")
@@ -98,7 +98,8 @@ export function holdsName(name, module) {
 const nameText = (node) => (ts.isIdentifier(node) || ts.isStringLiteral(node) ? node.text : undefined)
 
 /**
- * The Effect UI imports of a source file: what types a view builder, and what starts a component. `entries` holds the
+ * The Effect UI imports of a source file: what types a view builder, what starts a component, and what defines a
+ * query. `entries` holds the
  * local names of package entries imported as a namespace, as `Ui` of `import * as Ui from "@effect/ui"`, whose members
  * `Ui.Component` and `Ui.View` read like the named imports `Component` and `View`.
  */
@@ -107,6 +108,7 @@ function effectUiImports(source) {
 	const builders = new Set()
 	const renderers = new Set()
 	const components = new Set()
+	const queries = new Set()
 	const entries = new Set()
 	for (const statement of source.statements) {
 		if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier)) continue
@@ -120,6 +122,7 @@ function effectUiImports(source) {
 			if (builderMembers[last] !== undefined) namespaces.set(local, builderMembers[last])
 			if (rendererNamespaces.has(last)) renderers.add(local)
 			if (last === "Component") components.add(local)
+			if (last === "Query") queries.add(local)
 			continue
 		}
 		for (const element of bindings.elements) {
@@ -129,9 +132,10 @@ function effectUiImports(source) {
 			else if (builderNames.has(imported)) builders.add(local)
 			if (rendererNamespaces.has(imported)) renderers.add(local)
 			if (imported === "Component") components.add(local)
+			if (imported === "Query") queries.add(local)
 		}
 	}
-	return { namespaces, builders, renderers, components, entries }
+	return { namespaces, builders, renderers, components, queries, entries }
 }
 
 /**
@@ -166,40 +170,69 @@ function functionOf(node) {
 		: undefined
 }
 
-/**
- * Whether the source file calls something that makes a component: `Html.component(...)` or `Component.make(...)`, also
- * read through a package entry, as `Ui.Component.make(...)`.
- */
-function definesComponent(source, imports) {
+/** The calls under `node` that make a component, as `Html.component(...)` or `Component.make(...)`. */
+function componentCallsIn(node, imports) {
 	// A renderer imported by name reads as `Html`, which stands for any of them here.
 	const localModule = (name) =>
 		imports.renderers.has(name) ? "Html" : imports.components.has(name) ? "Component" : undefined
-	let found = false
-	function visit(node) {
-		if (found) return
-		if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression)) {
-			const owner = effectUiModuleOf(node.expression.expression, imports, localModule)
-			const member = node.expression.name.text
-			if (
-				(member === "component" && rendererNamespaces.has(owner)) ||
-				(componentFunctions.has(member) && owner === "Component")
-			) {
-				found = true
-				return
-			}
+	return callsIn(
+		node,
+		imports,
+		localModule,
+		(owner, member) =>
+			(member === "component" && rendererNamespaces.has(owner)) ||
+			(componentFunctions.has(member) && owner === "Component")
+	)
+}
+
+/** The calls under `node` of a member of an Effect UI module that `isWanted` picks, by module and member name. */
+function callsIn(node, imports, localModule, isWanted) {
+	const found = []
+	function visit(child) {
+		if (ts.isCallExpression(child) && ts.isPropertyAccessExpression(child.expression)) {
+			const owner = effectUiModuleOf(child.expression.expression, imports, localModule)
+			if (isWanted(owner, child.expression.name.text)) found.push(child)
 		}
-		ts.forEachChild(node, visit)
+		ts.forEachChild(child, visit)
 	}
-	visit(source)
+	visit(node)
 	return found
 }
 
 /**
- * The view module a source file is, or `undefined`. A view module exports at least one view function, a function
- * whose first parameter is typed as an Effect UI view builder, and makes no component. It reads as `name`, its file's
- * base name in PascalCase. `exports` lists each name it exports and whether that name is a view function.
+ * Whether the source file calls something that makes a component: `Html.component(...)` or `Component.make(...)`, also
+ * read through a package entry, as `Ui.Component.make(...)`.
  */
-function viewModuleIn(file, text) {
+const definesComponent = (source, imports) => componentCallsIn(source, imports).length > 0
+
+/** The members of Effect UI's `Query` module that define a query. */
+const queryFunctions = new Set(["Service", "InfiniteService", "StreamService", "make"])
+
+/**
+ * The calls in a source file that define a query: `Query.Service<Self>()(...)`, `Query.InfiniteService`,
+ * `Query.StreamService` or `Query.make`, also read through a package entry, as `Ui.Query.Service`. Each call is the one
+ * that names the member, as `Query.Service<Self>()`.
+ *
+ * @param {ts.SourceFile} source
+ */
+export function queryDefinitionsIn(source) {
+	const imports = effectUiImports(source)
+	const localModule = (name) => (imports.queries.has(name) ? "Query" : undefined)
+	return callsIn(source, imports, localModule, (owner, member) => owner === "Query" && queryFunctions.has(member))
+}
+
+/**
+ * The module of an Effect UI frontend a source file is when it draws with `h`, or `undefined`. A component module makes
+ * a component, with `Html.component`, `Component.make`, `Component.lazy` or `Component.provide`. A view module exports at
+ * least one view function, a function whose first parameter is typed as an Effect UI view builder, and makes no
+ * component. Either reads as `name`, its file's base name in PascalCase.
+ *
+ * - `kind` is `"component"` or `"view"`.
+ * - `exports` lists each name it exports, the local name it exports, and whether that name is a view function.
+ * - `components` lists the module-level `const` bindings that make a component, as `NotePage` and `NotePageNoDeps`.
+ * - `views` lists the module-level view functions, exported or not.
+ */
+function uiModuleIn(file, text) {
 	const source = ts.createSourceFile(
 		file,
 		text,
@@ -208,7 +241,14 @@ function viewModuleIn(file, text) {
 		file.endsWith("x") ? ts.ScriptKind.TSX : ts.ScriptKind.TS
 	)
 	const imports = effectUiImports(source)
-	if (imports.namespaces.size === 0 && imports.builders.size === 0 && imports.entries.size === 0) return undefined
+	if (
+		imports.namespaces.size === 0 &&
+		imports.builders.size === 0 &&
+		imports.entries.size === 0 &&
+		imports.renderers.size === 0 &&
+		imports.components.size === 0
+	)
+		return undefined
 	const aliases = new Map()
 	for (const statement of source.statements)
 		if (ts.isTypeAliasDeclaration(statement)) aliases.set(statement.name.text, statement.type)
@@ -237,6 +277,7 @@ function viewModuleIn(file, text) {
 	const declared = new Map()
 	/** Each exported name, and the local name it exports. */
 	const exported = new Map()
+	const components = []
 	for (const statement of source.statements) {
 		const isExported =
 			hasModifier(statement, ts.SyntaxKind.ExportKeyword) && !hasModifier(statement, ts.SyntaxKind.DefaultKeyword)
@@ -250,6 +291,12 @@ function viewModuleIn(file, text) {
 				const fn = isConst ? functionOf(declaration.initializer) : undefined
 				declared.set(declaration.name.text, fn !== undefined && takesBuilder(fn))
 				if (isExported) exported.set(declaration.name.text, declaration.name.text)
+				if (
+					fn === undefined &&
+					declaration.initializer !== undefined &&
+					componentCallsIn(declaration.initializer, imports).length > 0
+				)
+					components.push(declaration.name.text)
 			}
 		} else if (
 			ts.isClassDeclaration(statement) ||
@@ -274,8 +321,13 @@ function viewModuleIn(file, text) {
 		}
 	}
 	const exports = [...exported].map(([name, local]) => ({ name, local, isView: declared.get(local) === true }))
-	if (!exports.some((entry) => entry.isView) || definesComponent(source, imports)) return undefined
-	return { name: moduleNameOf(file), exports }
+	const views = [...declared].filter(([, isView]) => isView).map(([name]) => name)
+	const kind = definesComponent(source, imports)
+		? "component"
+		: exports.some((entry) => entry.isView)
+			? "view"
+			: undefined
+	return kind === undefined ? undefined : { kind, name: moduleNameOf(file), exports, components, views }
 }
 
 /**
@@ -296,10 +348,10 @@ export function makesComponent(file, text) {
 const cache = new Map()
 
 /**
- * The view module `file` is, read from `text` when given and from disk otherwise, or `undefined`. Cached by file, so
- * the rules that ask about one module parse it once.
+ * The module drawn with `h` that `file` is, as `uiModuleIn` reads it, from `text` when given and from disk otherwise,
+ * or `undefined`. Cached by file, so the rules that ask about one module parse it once.
  */
-export function viewModuleOf(file, text) {
+export function uiModuleOf(file, text) {
 	const key = path.resolve(file)
 	const cached = cache.get(key)
 	if (cached !== undefined && (text === undefined || cached.text === text)) return cached.module
@@ -312,7 +364,16 @@ export function viewModuleOf(file, text) {
 			return undefined
 		}
 	}
-	const module = viewModuleIn(key, source)
+	const module = uiModuleIn(key, source)
 	cache.set(key, { text: source, module })
 	return module
+}
+
+/**
+ * The view module `file` is, or `undefined`: a module that exports a view function and makes no component. See
+ * `uiModuleOf`.
+ */
+export function viewModuleOf(file, text) {
+	const module = uiModuleOf(file, text)
+	return module?.kind === "view" ? module : undefined
 }

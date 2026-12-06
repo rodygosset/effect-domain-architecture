@@ -152,18 +152,20 @@ bunx effect-domain check-program
 
 Swap the last word for another check. Run `effect-domain` with no command to print the full list.
 
-- `check-program` fails when a domain module is impure, when code outside a bounded context imports past its entries, when an error is built with `make` instead of `new`, or when a function takes a service as an argument instead of yielding it.
-- `check-naming` checks names against the business vocabulary from the interview.
+- `check-program` fails when a domain module is impure, when code outside a bounded context imports past its entries, when an error is built with `make` instead of `new`, or when a function takes a service as an argument instead of yielding it. In an Effect UI app, it also checks which folder imports which, that a page module makes only its page, and that every Query lives in `queries/`.
+- `check-naming` checks names against the business vocabulary from the interview. In an Effect UI app, it also checks the app's layout: what its root holds, where a component or view lives and how its file is named, and that pages mirror the URL.
 - `check-circular` finds import cycles.
 - `check-unreachable` finds files nothing imports.
 
 ## Effect UI frontends
 
-When the app's frontend is built with Effect UI (`@effect/ui`), the presets also check its view code the way Effect UI's own kit is written. A view function is one whose first parameter is typed `Html.H<M>`, `OpenTui.H<M>`, `Native.H<M>`, `H<M>`, `View.Helper` or `View.WithTags`, imported from Effect UI by name or through a namespace such as `Ui.View.Helper`, or a local type alias of one. A view module exports at least one view function and makes no component. Its name is its file's base name in PascalCase, or its folder's for a `component.ts`, and its exports may also carry its folder's name in front.
+When the app's frontend is built with Effect UI (`@effect/ui`), the presets also check its view code the way Effect UI's own kit is written. A view function is one whose first parameter is typed `Html.H<M>`, `OpenTui.H<M>`, `Native.H<M>`, `H<M>`, `View.Helper` or `View.WithTags`, imported from Effect UI by name or through a namespace such as `Ui.View.Helper`, or a local type alias of one. A view module exports at least one view function and makes no component. A component module makes a component, with `Html.component`, `Component.make`, `Component.lazy` or `Component.provide`. Both are drawn with `h`, and both are read by name, as Effect UI reads `Nav`, `NavMessage` and `Icon`. Their name is their file's base name, in PascalCase.
 
 - `view-function-names`, in `style.json`, rejects a view function named in lowercase, as Effect UI's guide asks.
-- `view-module-names`, in `style.json`, rejects an export of a view module whose name doesn't carry the module's name. `button.ts` exports `Button`, `ButtonLink` and `ButtonProps`, never `Link` or `Props`.
-- `view-module-named-imports`, in `contexts.json`, rejects `import * as Button from "./button"` and `export * as Button from "./button"` of a view module, `import * as` of a barrel that re-exports one, and a renamed import of a view module's export, directly or through a barrel. Write `import { Button, ButtonLink } from "./button"`.
+- `view-module-names`, in `style.json`, rejects an export whose name doesn't carry the module's name. `Button.ts` exports `Button`, `ButtonLink` and `ButtonProps`, never `Link` or `Props`. `NoteEditor.ts` exports `NoteEditor`, `NoteEditorNoDeps` and `NoteEditorMessage`, never `Component` or `Message`.
+- `view-module-named-imports`, in `contexts.json`, rejects `import * as NoteEditor from "./NoteEditor"` and `export * as Button from "./Button"` of a component or view module, `import * as` of a barrel that re-exports one, and a renamed import of one of their exports, directly or through a barrel. Write `import { NoteEditor, NoteEditorMessage } from "./NoteEditor"`.
+
+An Effect UI app, the folder `frontend.app` names, follows the layout of Effect UI's guide « Organizing an app »: `App.ts`, `routes.ts`, `navigation.ts`, the `entry.*.ts` modules, `translations.ts` and `styles.css` at its root, and the folders `domain/`, `queries/`, `kit/`, `components/`, `pages/`, `api/` and `test/`, plus one folder per feature that `frontend.features` lists. `check-naming` and `check-program` check it, as [docs/NAMING.md](docs/NAMING.md#lay-out-an-effect-ui-app) says.
 
 [docs/NAMING.md](docs/NAMING.md#view-functions) says which names to give and how to import them. In any other project these rules report nothing, so no project turns them off by hand.
 
@@ -173,8 +175,12 @@ The lint plugin finds Effect UI by itself. The frontend is Effect UI when the ro
 frontend: {
 	app: "apps/web/src",
 	framework: "effect-ui",
+	// One folder per feature of the app, beside domain/, queries/, kit/, components/, pages/, api/ and test/.
+	features: ["ordering", "billing"],
 },
 ```
+
+`frontend.rootFiles` and `frontend.rootFolders` change what the app's root may hold, when its defaults don't fit.
 
 ## Check what the agent writes
 

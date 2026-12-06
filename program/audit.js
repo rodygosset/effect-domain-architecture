@@ -1,14 +1,8 @@
 import path from "node:path"
-import { isEffectUiProject, viewModuleOf } from "../lint/effectUi.js"
+import { appLayoutOf } from "../lint/appLayout.js"
+import { isEffectUiProject, queryDefinitionsIn, uiModuleOf } from "../lint/effectUi.js"
 import { rootOf } from "../lint/glob.js"
-import {
-	contextEntriesOf,
-	fileNameOf,
-	isComponentModule,
-	moduleNamesOf,
-	namespaceIn,
-	namespaceNamesOf,
-} from "../lint/moduleNames.js"
+import { contextEntriesOf, moduleNamesOf, namespaceIn, namespaceNamesOf } from "../lint/moduleNames.js"
 import ts from "../typescript.js"
 import { compileLayout } from "./layout.js"
 import { auditOptionality } from "./optionality.js"
@@ -67,9 +61,6 @@ const reactivityModules = /^(Atom|AtomHttpApi|AtomRegistry|AtomRpc|Hydration|Rea
 function isPublicEntry(layout, slice, relative, source) {
 	if (layout.isEntryOf(slice, relative)) return true
 	if (path.posix.dirname(relative) !== slice || !source) return false
-	// A component folder's component.ts is what its index.ts re-exports, so a file that imports two components of one
-	// name reads each through its component.ts: import * as CatalogDeleteDialog from "#app/catalog/deleteDialog/component".
-	if (isComponentModule(relative)) return true
 	return (
 		source.statements.length > 0 &&
 		source.statements.every((statement) => ts.isExportDeclaration(statement) && statement.moduleSpecifier)
@@ -131,13 +122,33 @@ export function auditProgram(root, config, extensions = []) {
 		)
 	}
 	/**
-	 * A view module of an Effect UI frontend, which callers import by name and whose exports carry its name. It is no
-	 * namespace, even when `frontend.namespaceModules` or a `presentation/` folder would make it one.
+	 * A module of an Effect UI frontend drawn with `h`, a component or a view module, which callers import by name and
+	 * whose exports carry its name. It is no namespace, even when `frontend.namespaceModules` or a `presentation/` folder
+	 * would make it one.
 	 */
 	const effectUi = isEffectUiProject(root, config.frontend ?? {})
-	const isViewModule = (file) => effectUi && viewModuleOf(file) !== undefined
+	const isViewModule = (file) => effectUi && uiModuleOf(file) !== undefined
+	/** The Effect UI app `frontend.app` names, whose layout docs/NAMING.md, Lay out an Effect UI app, states. */
+	const appLayout = appLayoutOf(config.frontend ?? {}, effectUi)
+	/**
+	 * A camelCase module below the root of the Effect UI app, such as `queries/orderQueries.ts` or `kit/typingPause.ts`,
+	 * which is no test, no `index.ts` and no test helper in `test/`. Unless it draws with `h` or its one export takes its name, it is a namespace,
+	 * listed in `frontend.namespaceModules` or not.
+	 */
+	const isAppModule = (file) => {
+		const inside = appLayout?.inside(layout.relative(file))
+		return (
+			inside !== undefined &&
+			inside.includes("/") &&
+			!inside.startsWith("test/") &&
+			/^[a-z][^/]*$/.test(path.basename(file)) &&
+			!/^index\./.test(path.basename(file)) &&
+			!isTest(file) &&
+			!file.endsWith(".d.ts")
+		)
+	}
 	const isFrontendNamespace = (file) =>
-		isFrontendNamespaceModule(file) && !isNamedForExport(file) && !isViewModule(file)
+		(isFrontendNamespaceModule(file) || isAppModule(file)) && !isNamedForExport(file) && !isViewModule(file)
 	const checker = program.getTypeChecker()
 	const sources = program
 		.getSourceFiles()
@@ -166,6 +177,118 @@ export function auditProgram(root, config, extensions = []) {
 		if (recorded.has(key)) return
 		recorded.add(key)
 		findings.push({ file, line, rule, message })
+	}
+	/**
+	 * Checks a module of the Effect UI app against its layout: which folder may import which, what a page module makes,
+	 * and where a Query is defined. docs/NAMING.md, Lay out an Effect UI app, states the rules. Type-only imports count:
+	 * a type of a page or of another feature's component ties the importer to it all the same.
+	 */
+	function auditAppLayout(source, file) {
+		const from = appLayout.areaOf(layout.relative(file))
+		if (from === undefined || from.area === "test") return
+		const guide = "See docs/NAMING.md, Lay out an Effect UI app."
+		const isApp = from.area === "root" && /^App\.[cm]?tsx?$/.test(from.path)
+		const specifiers = []
+		each(source, (node) => {
+			if (
+				(ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) &&
+				node.moduleSpecifier !== undefined &&
+				ts.isStringLiteral(node.moduleSpecifier)
+			)
+				specifiers.push({ node, specifier: node.moduleSpecifier.text })
+			else if (
+				ts.isCallExpression(node) &&
+				node.expression.kind === ts.SyntaxKind.ImportKeyword &&
+				node.arguments[0] !== undefined &&
+				ts.isStringLiteralLike(node.arguments[0])
+			)
+				specifiers.push({ node, specifier: node.arguments[0].text })
+		})
+		for (const { node, specifier } of specifiers) {
+			const target = ts.resolveModuleName(specifier, file, parsed.options, ts.sys).resolvedModule
+				?.resolvedFileName
+			if (target === undefined || !sourceByPath.has(path.resolve(target))) continue
+			const to = appLayout.areaOf(layout.relative(target))
+			if (to === undefined || isTest(target)) continue
+			if (from.area === "domain" && to.area !== "domain")
+				report(
+					source,
+					node,
+					"domain-import",
+					`domain/ holds the Schemas, pure functions and Query tags every feature shares, so it imports packages and other domain modules only, never ${specifier}. ${guide}`
+				)
+			else if (
+				from.area === "queries" &&
+				(to.area === "components" ||
+					(to.area === "feature" && to.segments[1] === "components") ||
+					uiModuleOf(target) !== undefined)
+			)
+				report(
+					source,
+					node,
+					"query-import",
+					`A query imports domain/, routes.ts, services and the pure modules of features, never a module drawn with h, as ${specifier}. Pages and components import queries, not the other way round. ${guide}`
+				)
+			if (to.area === "pages" && !isApp)
+				report(
+					source,
+					node,
+					"page-import",
+					from.area === "pages"
+						? `A page never imports another page, as ${specifier}. Move what both use into the feature that owns it or into components/. ${guide}`
+						: `Only App.ts imports pages, so ${specifier} stays out of this module. Link to a page through routes.ts instead. ${guide}`
+				)
+			if (
+				(from.area === "components" || (from.area === "feature" && to.feature !== from.feature)) &&
+				to.area === "feature" &&
+				to.segments[1] === "components"
+			)
+				report(
+					source,
+					node,
+					"feature-components-import",
+					from.area === "components"
+						? `components/ holds what several features share, so it never imports a feature's components, as ${specifier}. Move that component to components/ too, or let a page put the two together. ${guide}`
+						: `${from.feature}/ never imports another feature's components, as ${specifier}. Move a component two features use to components/, or let a page put the two features' components together. ${guide}`
+				)
+		}
+		if (from.area === "pages") {
+			const module = uiModuleOf(file)
+			const page = path.basename(file).replace(/\.[cm]?tsx?$/, "")
+			const isPagePart = (name) =>
+				name.startsWith(page) && (name.length === page.length || /[A-Z0-9_]/.test(name[page.length]))
+			const declarations = new Map()
+			for (const statement of source.statements) {
+				if (ts.isFunctionDeclaration(statement) && statement.name !== undefined)
+					declarations.set(statement.name.text, statement)
+				if (ts.isVariableStatement(statement))
+					for (const declaration of statement.declarationList.declarations)
+						if (ts.isIdentifier(declaration.name)) declarations.set(declaration.name.text, declaration)
+			}
+			for (const name of module?.components ?? [])
+				if (!isPagePart(name))
+					report(
+						source,
+						declarations.get(name) ?? source.statements[0] ?? source,
+						"page-module",
+						`${name} is a component this page module makes. A page module makes only its page component, ${page}, and ${page}NoDeps without its Layers. Move ${name} to the components/ folder of the feature that uses it, or to components/. ${guide}`
+					)
+			for (const name of module?.views ?? [])
+				report(
+					source,
+					declarations.get(name) ?? source.statements[0] ?? source,
+					"page-module",
+					`${name} is a view function this page module declares. A page module makes only its page component, ${page}: move ${name} to the components/ folder of the feature that uses it, or to components/. ${guide}`
+				)
+		}
+		if (from.area !== "queries")
+			for (const node of queryDefinitionsIn(source))
+				report(
+					source,
+					node,
+					"query-placement",
+					`Define each Query in queries/, one module per feature, as queries/${from.area === "feature" ? from.feature : "<feature>"}Queries.ts, wherever it is read: pages, components and server rendering all read queries. ${guide}`
+				)
 	}
 	const plugins = extensions.map((extension) =>
 		extension({ root, config, layout, program, checker, parsed, sources, sourceByPath, report })
@@ -336,6 +459,7 @@ export function auditProgram(root, config, extensions = []) {
 						`The shared kernel imports only itself and packages, never ${specifier}. Every context builds on the kernel, so a kernel module that reads a context would tie every context to it. See docs/architecture/CONTEXTS.md#share-a-kernel.`
 					)
 			}
+		if (appLayout !== undefined && !isTest(file)) auditAppLayout(source, file)
 		const pure = isPure(file)
 		const edges = []
 		const reasons = []
@@ -450,11 +574,7 @@ export function auditProgram(root, config, extensions = []) {
 		}
 		if (presentation || libNamespace || conceptModule || frontendModule) {
 			// A module reads as its file's name, or as its folder's and file's names, so an export repeats either.
-			// A component.ts reads as its folder, so StockNameDialogModel repeats it and Component does not.
-			const wordLists = [
-				...(isComponentModule(file) ? [] : [path.basename(file, ".ts")]),
-				...moduleNames(file),
-			].map(moduleWords)
+			const wordLists = [path.basename(file, ".ts"), ...moduleNames(file)].map(moduleWords)
 			for (const statement of source.statements) {
 				const declarations = ts.isVariableStatement(statement)
 					? statement.declarationList.declarations
@@ -545,7 +665,7 @@ export function auditProgram(root, config, extensions = []) {
 			const concept = isConcept(resolved)
 			const frontendNamespace = isFrontendNamespace(resolved)
 			if (!concept && !frontendNamespace) continue
-			const moduleBase = isComponentModule(target) ? fileNameOf(target) : path.basename(target, ".ts")
+			const moduleBase = path.basename(target, ".ts")
 			const kind = ts.isImportDeclaration(statement) ? "import" : "export"
 			const alias = namespaceIn(
 				namespaceNamesOf(statement.moduleSpecifier.text, resolved, packageRootOf(resolved), contextEntries),
