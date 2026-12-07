@@ -2,7 +2,8 @@
  * The layout of an Effect UI app, as Effect UI's guide « Organizing an app » lays it out: a few root files, the folders
  * `domain/`, `queries/`, `kit/`, `components/`, `pages/`, `api/` and `test/`, and one folder per feature or context.
  * `frontend.app` in `architecture.config.ts` is the app's root, and `frontend.rootFiles`, `frontend.rootFolders` and
- * `frontend.features` list what it holds. docs/NAMING.md, Lay out an Effect UI app, states the rules.
+ * `frontend.features` list what it holds. `frontend.featuresFolder`, when set, names a root folder whose every folder is a
+ * feature, as `features/catalog`. docs/NAMING.md, Lay out an Effect UI app, states the rules.
  */
 import ts from "../typescript.js"
 import { wordsOf } from "./effectUi.js"
@@ -19,7 +20,7 @@ export const appLayoutDefaults = {
  * The layout of the Effect UI app `frontend.app` names, or `undefined` when the frontend is no Effect UI app or the
  * config sets no `frontend.app`. Paths are relative to the project root, with `/` between folders.
  *
- * @param {{ app?: string, rootFiles?: ReadonlyArray<string>, rootFolders?: ReadonlyArray<string>, features?: ReadonlyArray<string> }} frontend
+ * @param {{ app?: string, rootFiles?: ReadonlyArray<string>, rootFolders?: ReadonlyArray<string>, features?: ReadonlyArray<string>, featuresFolder?: string }} frontend
  * @param {boolean} isEffectUi
  */
 export function appLayoutOf(frontend, isEffectUi) {
@@ -28,6 +29,7 @@ export function appLayoutOf(frontend, isEffectUi) {
 	const rootFiles = frontend.rootFiles ?? appLayoutDefaults.rootFiles
 	const rootFolders = new Set(frontend.rootFolders ?? appLayoutDefaults.rootFolders)
 	const features = new Set(frontend.features ?? appLayoutDefaults.features)
+	const featuresFolder = frontend.featuresFolder
 	const isRootFile = globMatcher(rootFiles)
 	/** A file's path inside the app, as `pages/parts/PartPage.ts`, or `undefined` for a file outside it. */
 	const inside = (file) => {
@@ -40,18 +42,21 @@ export function appLayoutOf(frontend, isEffectUi) {
 		rootFiles,
 		rootFolders: [...rootFolders],
 		features: [...features],
+		featuresFolder,
 		inside,
 		/**
 		 * Whether a file of the app's root may sit there: a root file, or a test, as `App.scene.test.ts` or a Story test
 		 * of a flow that crosses pages.
 		 */
 		isRootFileAllowed: (name) => isRootFile(name) || /\.test\.[cm]?[jt]sx?$/.test(name),
-		/** Whether a folder of the app's root may sit there: one of `rootFolders` or of `features`. */
-		isRootFolderAllowed: (name) => rootFolders.has(name) || features.has(name),
+		/** Whether a folder of the app's root may sit there: one of `rootFolders`, of `features`, or `featuresFolder`. */
+		isRootFolderAllowed: (name) => rootFolders.has(name) || features.has(name) || name === featuresFolder,
 		/**
 		 * Where a file sits in the app: `area` is `"root"` for a file of the app's root, the root folder's name for one of
 		 * `rootFolders`, `"feature"` for a file of a feature's folder, and `"other"` for any other folder. `feature` names
-		 * the feature, and `path` the file's path inside the app. `undefined` for a file outside the app.
+		 * the feature, `featureRoot` its folder inside the app, as `features/catalog`, and `path` the file's path inside
+		 * the app. A feature's `segments` start at its folder, so `segments[1]` is `components` for one of its components.
+		 * `undefined` for a file outside the app.
 		 */
 		areaOf(file) {
 			const path = inside(file)
@@ -60,7 +65,10 @@ export function appLayoutOf(frontend, isEffectUi) {
 			if (segments.length === 1) return { area: "root", path, segments }
 			const [top = ""] = segments
 			if (rootFolders.has(top)) return { area: top, path, segments }
-			if (features.has(top)) return { area: "feature", feature: top, path, segments }
+			if (features.has(top)) return { area: "feature", feature: top, featureRoot: top, path, segments }
+			const [, feature = ""] = segments
+			if (top === featuresFolder && segments.length > 2)
+				return { area: "feature", feature, featureRoot: `${top}/${feature}`, path, segments: segments.slice(1) }
 			return { area: "other", path, segments }
 		},
 	}

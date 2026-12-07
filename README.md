@@ -180,7 +180,7 @@ frontend: {
 },
 ```
 
-`frontend.rootFiles` and `frontend.rootFolders` change what the app's root may hold, when its defaults don't fit.
+`frontend.rootFiles` and `frontend.rootFolders` change what the app's root may hold, when its defaults don't fit. `frontend.featuresFolder` puts every feature in one root folder, as `features/`, instead of listing each in `frontend.features`.
 
 ## Check what the agent writes
 

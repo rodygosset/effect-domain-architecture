@@ -35,6 +35,7 @@ export const withDefaults = (config) => ({
 	 *
 	 * `frontend.rootFiles`, `frontend.rootFolders` and `frontend.features` list what the root of an Effect UI app holds:
 	 * its root files, as globs, its folders of each kind, and one folder per feature or context, such as `"inventory"`.
+	 * `frontend.featuresFolder`, such as `"features"`, names a root folder whose every folder is a feature instead.
 	 * docs/NAMING.md, Lay out an Effect UI app, says what goes where.
 	 */
 	frontend: { namespaceModules: [], ...appLayoutDefaults, ...config.frontend },

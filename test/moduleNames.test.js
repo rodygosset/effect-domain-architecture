@@ -532,7 +532,52 @@ assert.deepEqual(
 	"check-program in an Effect UI app"
 )
 
+// frontend.featuresFolder keeps every feature in one root folder, as features/inventory. The feature rules hold inside
+// it: what a feature draws sits in its components/, no feature imports another's components, and queries import none.
+const featuresRoot = write("features", {
+	"package.json": effectUiPackage,
+	"architecture.config.ts": `export default {
+	sourceRoots: ["src"],
+	frontend: { app: "src", featuresFolder: "features" },
+}
+`,
+	"src/App.ts": component("App"),
+	"src/routes.ts": `export const AppRoute = { Home: "/" }\n`,
+	"src/features/inventory/stockRow.ts": view("StockRow"),
+	"src/features/inventory/components/StockRow.ts": `import type { Html } from "@effect/ui/html"
+
+export const StockRow = <M>(h: Html.H<M>) => h.li
+`,
+	"src/features/catalog/components/ElementSheet.ts": `import type { Html } from "@effect/ui/html"
+import { StockRow } from "../../inventory/components/StockRow"
+
+export const ElementSheet = <M>(h: Html.H<M>) => StockRow(h)
+`,
+	"src/queries/inventoryQueries.ts": `import { StockRow } from "../features/inventory/components/StockRow"
+
+export const used = [StockRow]
+`,
+})
+assert.deepEqual(
+	naming(featuresRoot),
+	[
+		drawn("src/features/inventory/stockRow.ts", "src/features/inventory", "StockRow"),
+		`src/features/inventory/stockRow.ts: it draws with h, so it lives in src/features/inventory/components/StockRow.ts when only inventory uses it, components/ when several features or pages use it, or kit/ when it is unstyled and no feature owns it. ${guide}`,
+	].sort(),
+	"check-naming with a features folder"
+)
+assert.deepEqual(
+	auditProgram(featuresRoot, await loadConfig(featuresRoot))
+		.map((finding) => `${finding.file}:${finding.line} ${finding.rule}: ${finding.message}`)
+		.sort(),
+	[
+		`src/features/catalog/components/ElementSheet.ts:2 feature-components-import: catalog/ never imports another feature's components, as ../../inventory/components/StockRow. Move a component two features use to components/, or let a page put the two features' components together. ${layoutGuide}`,
+		`src/queries/inventoryQueries.ts:1 query-import: A query imports domain/, routes.ts, services and the pure modules of features, never a module drawn with h, as ../features/inventory/components/StockRow. Pages and components import queries, not the other way round. ${layoutGuide}`,
+	].sort(),
+	"check-program with a features folder"
+)
+
 fs.rmSync(projects, { recursive: true, force: true })
 process.stdout.write(
-	"module names passed: a file doesn't repeat its folder's name nor take it whole, modules count their folder to be told apart, a namespace takes its folder only beside another import of its name, and an Effect UI app keeps its layout: its root's allowlist, PascalCase modules drawn with h in the folders that hold them, pages that mirror the URL and make only their page, the import directions, and queries in queries/.\n"
+	"module names passed: a file doesn't repeat its folder's name nor take it whole, modules count their folder to be told apart, a namespace takes its folder only beside another import of its name, and an Effect UI app keeps its layout: its root's allowlist, PascalCase modules drawn with h in the folders that hold them, pages that mirror the URL and make only their page, the import directions, queries in queries/, and features in a features folder.\n"
 )

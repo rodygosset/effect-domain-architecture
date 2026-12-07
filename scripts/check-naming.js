@@ -485,7 +485,7 @@ const program = Effect.gen(function* () {
 				(area.area === "feature" && area.segments[1] === "components")
 			if (!isPlaced)
 				problems.push(
-					`${file}: it draws with h, so it lives in ${area.area === "feature" ? `${app}/${area.feature}/components/${target}.ts when only ${area.feature} uses it, ` : ""}components/ when several features or pages use it, or kit/ when it is unstyled and no feature owns it. ${guide}`
+					`${file}: it draws with h, so it lives in ${area.area === "feature" ? `${app}/${area.featureRoot}/components/${target}.ts when only ${area.feature} uses it, ` : ""}components/ when several features or pages use it, or kit/ when it is unstyled and no feature owns it. ${guide}`
 				)
 		}
 	}

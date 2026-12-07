@@ -433,6 +433,8 @@ ordering/               a feature: its services/, its components/, and its pure 
 
 `frontend.rootFiles`, as globs, and `frontend.rootFolders` change the root's lists when the defaults above don't fit. The root also holds tests, such as `App.scene.test.ts`.
 
+When the features would crowd the root, `frontend.featuresFolder` names one root folder that holds them all, as `features/`. Every folder in it is a feature, as `features/ordering/`, with no list to keep, and the rules below read it as they read a feature at the root.
+
 Which folder a module goes in:
 
 - A module only one feature uses goes in that feature's folder. If it draws with `h`, it goes in the feature's `components/`.
