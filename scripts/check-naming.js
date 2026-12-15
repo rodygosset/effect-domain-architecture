@@ -118,13 +118,14 @@ const lineRuns = (line) =>
 /** @param {string} word */
 const singular = (word) => word.replace(/s$/, "")
 /**
- * Whether `term` appears as whole words, in order, inside `text`. A plural counts as the word.
+ * Whether `term` appears as whole words, in order, inside `text`. Both hold words already made singular with
+ * `singular`, so a plural counts as the word.
  *
  * @param {ReadonlyArray<string>} text
  * @param {ReadonlyArray<string>} term
  */
 const containsWords = (text, term) =>
-	text.some((_, start) => term.every((word, offset) => singular(text[start + offset] ?? "") === singular(word)))
+	text.some((_, start) => term.every((word, offset) => text[start + offset] === word))
 /** @param {string} file */
 const stem = (file) =>
 	file
@@ -322,17 +323,21 @@ const program = Effect.gen(function* () {
 		.flatMap((entry) => entry.retire.map((word) => words(word)))
 		.filter((term) => term.length > 0)
 		.filter((term, index, terms) => terms.findIndex((other) => other.join(" ") === term.join(" ")) === index)
+		.map((term) => ({ spelled: term.join(" "), words: term.map(singular) }))
 	for (const file of files) {
 		const text = yield* fs.readFileString(file)
+		// Each line is split into words once, not once per retired term, which made the check take minutes.
+		const nameWords = words(file.slice((rootOf(layout.sourceRoots, file) ?? "").length + 1)).map(singular)
+		const lines = text.split("\n").map((line) => lineRuns(line).map((run) => run.map(singular)))
 		for (const term of banned) {
-			const spelled = term.join(" ")
+			const { spelled } = term
 			if (outsideWords.some((rule) => rule.term === spelled && rule.isIn(file))) continue
-			if (containsWords(words(file.slice((rootOf(layout.sourceRoots, file) ?? "").length + 1)), term))
+			if (containsWords(nameWords, term.words))
 				problems.push(
 					`${file}: the file name uses "${spelled}", which the glossary in domain-model.json retires.`
 				)
-			text.split("\n").forEach((line, index) => {
-				if (lineRuns(line).some((run) => containsWords(run, term)))
+			lines.forEach((runs, index) => {
+				if (runs.some((run) => containsWords(run, term.words)))
 					problems.push(
 						`${file}:${index + 1}: uses "${spelled}", which the glossary in domain-model.json retires.`
 					)
