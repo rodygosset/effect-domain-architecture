@@ -14,15 +14,16 @@ export function functionSignature(checker, declaration) {
 }
 export const isBooleanType = (type) =>
 	(type.flags & ts.TypeFlags.BooleanLike) !== 0 ||
-	(type.isUnion() && type.types.every((member) => (member.flags & ts.TypeFlags.BooleanLike) !== 0))
+	(type.isUnionType() && type.getTypes().every((member) => (member.flags & ts.TypeFlags.BooleanLike) !== 0))
 /**
  * A domain concept module: one concept and its operations, read through a namespace such as `Order.make`. A domain
  * folder's index, as a frontend app may keep, only re-exports the concepts and is none itself.
  */
 export const isConceptModule = (file) => !isTest(file) && /\/domain\/(?!index\.ts$)[^/]+\.ts$/.test(slash(file))
 export const literal = (node) =>
-	node && (ts.isStringLiteralLike(node) || ts.isNoSubstitutionTemplateLiteral(node)) ? node.text : undefined
-export const name = (node) => (node && (ts.isIdentifier(node) || ts.isStringLiteralLike(node)) ? node.text : undefined)
+	node && (ts.isStringLiteralLikeNode(node) || ts.isNoSubstitutionTemplateLiteral(node)) ? node.text : undefined
+export const name = (node) =>
+	node && (ts.isIdentifier(node) || ts.isStringLiteralLikeNode(node)) ? node.text : undefined
 
 export function each(node, visit) {
 	visit(node)
@@ -33,7 +34,12 @@ export function imports(source) {
 	const result = []
 	each(source, (node) => {
 		if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) {
-			if (!node.moduleSpecifier || node.isTypeOnly || node.importClause?.isTypeOnly) return
+			if (
+				!node.moduleSpecifier ||
+				node.isTypeOnly ||
+				node.importClause?.phaseModifier === ts.SyntaxKind.TypeKeyword
+			)
+				return
 			if (
 				node.importClause?.namedBindings &&
 				ts.isNamedImports(node.importClause.namedBindings) &&
@@ -52,7 +58,7 @@ export function imports(source) {
 /** Uses the compiler's aliases and declarations, so renaming imports does not hide ownership. */
 export function origin(checker, node, seen = new Set()) {
 	let symbol = checker.getSymbolAtLocation(node)
-	const binding = symbol?.valueDeclaration
+	const binding = ts.valueDeclarationOf(symbol)
 	if (
 		binding &&
 		ts.isBindingElement(binding) &&
@@ -66,7 +72,7 @@ export function origin(checker, node, seen = new Set()) {
 	if (!symbol || seen.has(symbol)) return undefined
 	seen.add(symbol)
 	if (symbol.flags & ts.SymbolFlags.Alias) symbol = checker.getAliasedSymbol(symbol)
-	const declaration = symbol.valueDeclaration ?? symbol.declarations?.[0]
+	const declaration = ts.valueDeclarationOf(symbol) ?? ts.declarationsOf(symbol)[0]
 	if (!declaration) return undefined
 	if (
 		ts.isVariableDeclaration(declaration) &&

@@ -4,9 +4,10 @@
  */
 import { NodeRuntime, NodeServices } from "@effect/platform-node"
 import { Effect, Path } from "effect"
-import { Project } from "ts-morph"
 import { loadConfig } from "../config.js"
 import { globMatcher } from "../lint/glob.js"
+import { each, literal } from "../program/syntax.js"
+import ts from "../typescript.js"
 
 /** The project's `architecture.config.ts`. */
 const layout = await loadConfig()
@@ -37,20 +38,37 @@ const isEntry = globMatcher(["**/*.test.{ts,tsx}", "**/*.d.ts", ...layout.cliFol
 
 const program = Effect.gen(function* () {
 	const path = yield* Path.Path
-	const project = new Project({ tsConfigFilePath: "tsconfig.json" })
-	const sources = project.getSourceFiles().filter((file) => !normalize(file.getFilePath()).includes("node_modules"))
+	const { fileNames, options } = ts.readConfig("tsconfig.json")
+	const compiled = ts.createProgram(fileNames, options)
+	const resolve = ts.moduleResolver(options)
+	const sources = compiled.getSourceFileNames().filter((filePath) => !normalize(filePath).includes("node_modules"))
+
+	/** The specifiers a file loads: its imports and re-exports, type-only ones too, and its `import()` calls. */
+	function specifiersIn(filePath) {
+		const specifiers = []
+		each(compiled.getSourceFile(filePath), (node) => {
+			if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node))
+				specifiers.push(literal(node.moduleSpecifier))
+			else if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword)
+				specifiers.push(literal(node.arguments[0]))
+		})
+		return specifiers.filter((specifier) => specifier !== undefined)
+	}
 
 	const imported = new Set()
-	for (const file of sources) {
-		if (/\.test\.tsx?$/.test(file.getFilePath())) continue
-		for (const target of file.getReferencedSourceFiles()) {
-			if (target.getFilePath() !== file.getFilePath()) imported.add(target.getFilePath())
+	for (const filePath of sources) {
+		if (/\.test\.tsx?$/.test(filePath)) continue
+		for (const specifier of specifiersIn(filePath)) {
+			const target = resolve(specifier, filePath)
+			if (target === undefined) continue
+			const targetPath = path.resolve(target.resolvedFileName)
+			if (targetPath !== filePath) imported.add(targetPath)
 		}
 	}
 
-	const unreachable = sources
-		.map((file) => file.getFilePath())
-		.filter((filePath) => isPackageFile(filePath) && !isEntry(relative(filePath)) && !imported.has(filePath))
+	const unreachable = sources.filter(
+		(filePath) => isPackageFile(filePath) && !isEntry(relative(filePath)) && !imported.has(filePath)
+	)
 
 	if (unreachable.length > 0) {
 		for (const filePath of unreachable) {

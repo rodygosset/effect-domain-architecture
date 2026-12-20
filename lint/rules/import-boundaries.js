@@ -1,5 +1,5 @@
 import path from "node:path"
-import ts from "../../typescript.js"
+import { resolverFor } from "../resolve.js"
 import { relativeFile } from "../files.js"
 import { globToRegExp } from "../glob.js"
 
@@ -41,23 +41,14 @@ const matches = (selector, element, from) =>
 const isAllowed = (rules, from, to) =>
 	rules.some((rule) => matches(rule.from, from, from) && rule.allow.some((target) => matches(target, to, from)))
 
-const resolvers = new Map()
-
-/** Resolves specifiers with the `paths` of the `tsconfig.json` beside `.oxlintrc.json`. */
-function resolverFor(cwd) {
-	const cached = resolvers.get(cwd)
-	if (cached !== undefined) return cached
-	const configPath = path.join(cwd, "tsconfig.json")
-	const config = ts.readConfigFile(configPath, (file) => ts.sys.readFile(file))
-	const { options } = ts.parseJsonConfigFileContent(config.config ?? {}, ts.sys, cwd)
-	const cache = ts.createModuleResolutionCache(cwd, (file) => file, options)
-	function resolve(specifier, containingFile) {
-		const resolved = ts.resolveModuleName(specifier, containingFile, options, ts.sys, cache).resolvedModule
-		if (resolved === undefined || resolved.isExternalLibraryImport) return undefined
-		return path.relative(cwd, resolved.resolvedFileName).replaceAll("\\", "/")
+/** Resolves a specifier to the path of the project file it names, from the project root, or `undefined` for a package. */
+function projectFileResolver(cwd) {
+	const resolve = resolverFor(cwd)
+	return (specifier, containingFile) => {
+		const target = resolve(specifier, containingFile)
+		if (target === undefined || !target.isProjectModule) return undefined
+		return path.relative(cwd, target.file).replaceAll("\\", "/")
 	}
-	resolvers.set(cwd, resolve)
-	return resolve
 }
 
 const rule = {
@@ -77,7 +68,7 @@ const rule = {
 		if (ignore.some((pattern) => pattern.test(file))) return {}
 		const from = elementOf(elements, file)
 		if (from === undefined) return {}
-		const resolve = resolverFor(context.cwd)
+		const resolve = projectFileResolver(context.cwd)
 		function check(node, source) {
 			if (source?.type !== "Literal" || typeof source.value !== "string") return
 			const target = resolve(source.value, context.filename)

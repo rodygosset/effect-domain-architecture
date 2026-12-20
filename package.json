@@ -33,25 +33,22 @@
 		"typescript.js"
 	],
 	"scripts": {
-		"test": "bun test/fixtures.test.js && bun test/install.test.js && bun test/checkModel.test.js && bun test/viewFunctionNames.test.js && bun test/localViewNames.test.js && bun test/viewModules.test.js && bun test/moduleNames.test.js",
+		"test": "node test/fixtures.test.js && node test/install.test.js && node test/checkModel.test.js && node test/viewFunctionNames.test.js && node test/localViewNames.test.js && node test/viewModules.test.js && node test/moduleNames.test.js",
 		"check": "prettier --check ."
 	},
 	"peerDependencies": {
 		"oxlint": ">=1.86.0",
-		"typescript": ">=5.9",
+		"typescript": ">=7.1.2",
 		"effect": ">=4.0.1",
 		"@effect/platform-node": ">=4.0.1"
 	},
 	"devDependencies": {
 		"oxlint": "1.86.0",
 		"prettier": "^3.8.4",
-		"typescript": "^6.0.3",
+		"typescript": "7.1.2",
 		"effect": "4.0.1",
 		"@effect/platform-node": "4.0.1",
 		"@types/bun": "1.4.2"
-	},
-	"dependencies": {
-		"ts-morph": "^28.0.0"
 	},
 	"overrides": {
 		"@effect/platform-node-shared": "4.0.1"

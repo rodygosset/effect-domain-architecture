@@ -29,5 +29,16 @@ if (file === undefined) {
 	process.exit(1)
 }
 const target = path.join(import.meta.dirname, file)
-const result = spawnSync(file.endsWith(".sh") ? "bash" : process.execPath, [target, ...args], { stdio: "inherit" })
+/**
+ * The PATH without the folder where `bunx --bun` puts a `node` that is Bun. Each command runs in Node all the same,
+ * because TypeScript 7's checker answers synchronous requests only Node can make.
+ */
+const PATH = (process.env.PATH ?? "")
+	.split(path.delimiter)
+	.filter((folder) => !/[\\/]bun-node-[^\\/]*$/.test(folder))
+	.join(path.delimiter)
+const result = spawnSync(file.endsWith(".sh") ? "bash" : "node", [target, ...args], {
+	stdio: "inherit",
+	env: { ...process.env, PATH },
+})
 process.exit(result.status ?? 1)

@@ -17,7 +17,7 @@ function isEffectUiDeclaration(declaration) {
 /** The tags of a node of a view: an element, a text, a child component, or a slot's outlet. */
 const nodeTags = new Set(["Element", "Text", "Child", "Outlet"])
 
-const isDeclaredByEffectUi = (symbol) => symbol?.declarations?.some(isEffectUiDeclaration) === true
+const isDeclaredByEffectUi = (symbol) => ts.declarationsOf(symbol).some(isEffectUiDeclaration)
 
 /** What a part of a returned type is: a node or a builder of Effect UI, a string a view shows as text, or neither. */
 function kindOf(checker, type) {
@@ -31,8 +31,8 @@ function kindOf(checker, type) {
 	const tag = type.getProperty("_tag")
 	if (!isDeclaredByEffectUi(tag)) return "other"
 	const tagType = checker.getTypeOfSymbol(tag)
-	const tags = tagType.isUnion() ? tagType.types : [tagType]
-	return tags.every((part) => part.isStringLiteral() && nodeTags.has(part.value)) ? "node" : "other"
+	const tags = ts.unionParts(tagType)
+	return tags.every((part) => part.isStringLiteralType() && nodeTags.has(part.value)) ? "node" : "other"
 }
 
 const absent = ts.TypeFlags.Null | ts.TypeFlags.Undefined | ts.TypeFlags.Void | ts.TypeFlags.BooleanLike
@@ -42,7 +42,7 @@ const absent = ts.TypeFlags.Null | ts.TypeFlags.Undefined | ts.TypeFlags.Void | 
  * `null`, `undefined`, `false` or text, as a view's children may be. Otherwise `"other"`.
  */
 function drawingOf(checker, type) {
-	const parts = (type.isUnion() ? type.types : [type]).filter((part) => (part.flags & absent) === 0)
+	const parts = ts.unionParts(type).filter((part) => (part.flags & absent) === 0)
 	const kinds = parts.map((part) => kindOf(checker, part))
 	return kinds.includes("node") && kinds.every((kind) => kind !== "other") ? "node" : "other"
 }

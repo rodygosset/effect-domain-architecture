@@ -75,7 +75,7 @@ export function namespaceReexportsAt(file) {
 	} catch {
 		return new Map()
 	}
-	const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, false)
+	const source = ts.parse(file, text)
 	const reexports = new Map()
 	for (const statement of source.statements)
 		if (
@@ -154,8 +154,7 @@ function collectViewReexports(file, resolve, stack) {
 	} catch {
 		return none
 	}
-	const kind = file.endsWith("x") ? ts.ScriptKind.TSX : ts.ScriptKind.TS
-	const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, false, kind)
+	const source = ts.parse(file, text)
 	const modules = []
 	const names = new Map()
 	for (const statement of source.statements) {

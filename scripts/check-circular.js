@@ -5,9 +5,9 @@
  */
 import { NodeRuntime, NodeServices } from "@effect/platform-node"
 import { Effect, Path } from "effect"
-import { Project } from "ts-morph"
 import { loadConfig } from "../config.js"
 import { globMatcher } from "../lint/glob.js"
+import ts from "../typescript.js"
 
 /** The project's `architecture.config.ts`. */
 const layout = await loadConfig()
@@ -36,26 +36,25 @@ function isSkippableTarget(filePath) {
 
 const program = Effect.gen(function* () {
 	const path = yield* Path.Path
-	const project = new Project({ tsConfigFilePath: "tsconfig.json" })
-	const files = project.getSourceFiles().filter((file) => isRuntimeFile(file.getFilePath()))
+	const { fileNames, options } = ts.readConfig("tsconfig.json")
+	const compiled = ts.createProgram(fileNames, options)
+	const resolve = ts.moduleResolver(options)
+	const files = compiled.getSourceFileNames().filter(isRuntimeFile)
 
 	const graph = new Map()
-	for (const file of files) {
-		const filePath = file.getFilePath()
+	for (const filePath of files) {
 		const targets = new Set()
-		for (const declaration of file.getImportDeclarations()) {
-			if (declaration.isTypeOnly()) continue
-			const target = declaration.getModuleSpecifierSourceFile()
+		for (const statement of compiled.getSourceFile(filePath).statements) {
+			const isImport = ts.isImportDeclaration(statement)
+			if (!isImport && !ts.isExportDeclaration(statement)) continue
+			const isTypeOnly = isImport
+				? statement.importClause?.phaseModifier === ts.SyntaxKind.TypeKeyword
+				: statement.isTypeOnly
+			if (isTypeOnly || statement.moduleSpecifier === undefined || !ts.isStringLiteral(statement.moduleSpecifier))
+				continue
+			const target = resolve(statement.moduleSpecifier.text, filePath)
 			if (target === undefined) continue
-			const targetPath = target.getFilePath()
-			if (targetPath === filePath || isSkippableTarget(targetPath)) continue
-			targets.add(targetPath)
-		}
-		for (const declaration of file.getExportDeclarations()) {
-			if (declaration.isTypeOnly() || !declaration.hasModuleSpecifier()) continue
-			const target = declaration.getModuleSpecifierSourceFile()
-			if (target === undefined) continue
-			const targetPath = target.getFilePath()
+			const targetPath = path.resolve(target.resolvedFileName)
 			if (targetPath === filePath || isSkippableTarget(targetPath)) continue
 			targets.add(targetPath)
 		}

@@ -4,16 +4,14 @@ export const ownedMessage =
 	"Represent owned optional state with Option, initialized with Option.none() or Option.fromUndefinedOr at the boundary."
 
 function isOption(type) {
-	const parts = (type.isUnion() ? type.types : [type]).filter(
-		(part) => (part.flags & (ts.TypeFlags.Undefined | ts.TypeFlags.Null)) === 0
-	)
+	const parts = ts
+		.unionParts(type)
+		.filter((part) => (part.flags & (ts.TypeFlags.Undefined | ts.TypeFlags.Null)) === 0)
 	return parts.length > 0 && parts.every((part) => !!part.getProperty("~effect/Option"))
 }
 
 export const isAbsent = (type) =>
-	(type.isUnion() ? type.types : [type]).some(
-		(part) => (part.flags & (ts.TypeFlags.Null | ts.TypeFlags.Undefined)) !== 0
-	)
+	ts.unionParts(type).some((part) => (part.flags & (ts.TypeFlags.Null | ts.TypeFlags.Undefined)) !== 0)
 
 function nameText(node) {
 	if (ts.isIdentifier(node) || ts.isStringLiteral(node)) return node.text
@@ -52,7 +50,8 @@ export function auditOptionality(checker, sources, report) {
 		function checkBinding(name) {
 			if (ts.isIdentifier(name)) return checkName(name)
 			if (ts.isArrayBindingPattern(name) || ts.isObjectBindingPattern(name))
-				for (const element of name.elements) if (ts.isBindingElement(element)) checkBinding(element.name)
+				for (const element of name.elements)
+					if (ts.isBindingElement(element) && element.name !== undefined) checkBinding(element.name)
 		}
 		function visit(node) {
 			if (ts.isVariableDeclaration(node)) {
@@ -62,7 +61,11 @@ export function auditOptionality(checker, sources, report) {
 					report(source, node.name, "owned-absence", ownedMessage)
 			}
 			if (isParameterOwner(node)) for (const parameter of node.parameters) checkBinding(parameter.name)
-			if (ts.isPropertySignature(node) || ts.isPropertyDeclaration(node) || ts.isGetAccessorDeclaration(node))
+			if (
+				ts.isPropertySignatureDeclaration(node) ||
+				ts.isPropertyDeclaration(node) ||
+				ts.isGetAccessorDeclaration(node)
+			)
 				checkName(node.name)
 			ts.forEachChild(node, visit)
 		}

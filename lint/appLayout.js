@@ -90,7 +90,7 @@ const isRouteMake = (expression) =>
  * @returns {Array<string>}
  */
 export function routePathsIn(file, text) {
-	const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, false, ts.ScriptKind.TS)
+	const source = ts.parse(file, text)
 	const paths = []
 	function visit(node) {
 		if (ts.isCallExpression(node) && isRouteMake(node.expression)) {

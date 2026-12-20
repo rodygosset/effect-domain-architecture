@@ -100,9 +100,10 @@ export function auditProgram(root, config, extensions = []) {
 	const layout = compileLayout(root, config)
 	const { isFeature, isPackageEntry, isFrontendNamespaceModule, isRuntimeModule, predicateName } = layout
 	const configPath = path.join(root, "tsconfig.json")
-	const tsconfig = ts.readConfigFile(configPath, (file) => ts.sys.readFile(file))
-	if (tsconfig.error) throw new Error(ts.flattenDiagnosticMessageText(tsconfig.error.messageText, "\n"))
-	const parsed = ts.parseJsonConfigFileContent(tsconfig.config, ts.sys, root)
+	const parsed = ts.readConfig(configPath)
+	const resolveModule = ts.moduleResolver(parsed.options)
+	/** The file a specifier names from `file`, or `undefined`. */
+	const resolvedFile = (specifier, file) => resolveModule(specifier, file)?.resolvedFileName
 	const program = ts.createProgram(parsed.fileNames, parsed.options)
 	/** A module whose one export takes the file's name, such as `notifyInvalidArea.ts`. Consumers import that export by name. */
 	function isNamedForExport(file) {
@@ -150,16 +151,14 @@ export function auditProgram(root, config, extensions = []) {
 	}
 	const isFrontendNamespace = (file) =>
 		(isFrontendNamespaceModule(file) || isAppModule(file)) && !isNamedForExport(file) && !isViewModule(file)
-	const checker = program.getTypeChecker()
+	const { checker } = program
 	const sources = program
-		.getSourceFiles()
-		.filter(
-			(source) =>
-				!source.isDeclarationFile &&
-				!slash(source.fileName).includes("/node_modules/") &&
-				layout.isSource(source.fileName)
-		)
+		.getSourceFileNames()
+		.filter((file) => !file.endsWith(".d.ts") && !slash(file).includes("/node_modules/") && layout.isSource(file))
+		.map((file) => program.getSourceFile(file))
 	const sourceByPath = new Map(sources.map((source) => [path.resolve(source.fileName), source]))
+	// The checks below ask for the symbols of these identifiers many times: ask for them all up front, a file at a time.
+	for (const source of sources) checker.prefetchSymbols(source)
 	/** The folder of `sourceRoots` that holds a file, as an absolute path, or `undefined`. */
 	const packageRootOf = (file) => {
 		const folder = rootOf(config.sourceRoots ?? ["src"], layout.relative(file))
@@ -201,13 +200,12 @@ export function auditProgram(root, config, extensions = []) {
 				ts.isCallExpression(node) &&
 				node.expression.kind === ts.SyntaxKind.ImportKeyword &&
 				node.arguments[0] !== undefined &&
-				ts.isStringLiteralLike(node.arguments[0])
+				ts.isStringLiteralLikeNode(node.arguments[0])
 			)
 				specifiers.push({ node, specifier: node.arguments[0].text })
 		})
 		for (const { node, specifier } of specifiers) {
-			const target = ts.resolveModuleName(specifier, file, parsed.options, ts.sys).resolvedModule
-				?.resolvedFileName
+			const target = resolvedFile(specifier, file)
 			if (target === undefined || !sourceByPath.has(path.resolve(target))) continue
 			const to = appLayout.areaOf(layout.relative(target))
 			if (to === undefined || isTest(target)) continue
@@ -316,12 +314,7 @@ export function auditProgram(root, config, extensions = []) {
 					!ts.isStringLiteral(statement.moduleSpecifier)
 				)
 					return []
-				const target = ts.resolveModuleName(
-					statement.moduleSpecifier.text,
-					source.fileName,
-					parsed.options,
-					ts.sys
-				).resolvedModule?.resolvedFileName
+				const target = resolvedFile(statement.moduleSpecifier.text, source.fileName)
 				return target === undefined ? [] : [path.resolve(target)]
 			})
 		)
@@ -348,9 +341,9 @@ export function auditProgram(root, config, extensions = []) {
 							)
 								return []
 							const shape = checker.getTypeFromTypeNode(call.typeArguments[1])
-							return ((shape.aliasSymbol ?? shape.getSymbol())?.declarations ?? []).filter(
-								(declaration) => declaration.getSourceFile() === source
-							)
+							return ts
+								.declarationsOf(shape.getAliasSymbol() ?? shape.getSymbol())
+								.filter((declaration) => declaration.getSourceFile() === source)
 						})
 					)
 				})
@@ -367,12 +360,13 @@ export function auditProgram(root, config, extensions = []) {
 		ts.isInterfaceDeclaration(declaration) &&
 		declaration.members.some(
 			(member) =>
-				ts.isMethodSignature(member) ||
+				ts.isMethodSignatureDeclaration(member) ||
 				ts.isCallSignatureDeclaration(member) ||
-				(ts.isPropertySignature(member) && member.type !== undefined && ts.isFunctionTypeNode(member.type))
+				(ts.isPropertySignatureDeclaration(member) &&
+					member.type !== undefined &&
+					ts.isFunctionTypeNode(member.type))
 		)
-	const declarationsOf = (type) =>
-		[type.aliasSymbol, type.getSymbol()].flatMap((symbol) => symbol?.declarations ?? [])
+	const declarationsOf = (type) => [type.getAliasSymbol(), type.getSymbol()].flatMap(ts.declarationsOf)
 	/**
 	 * Adds a service's interface, and every interface with methods it extends, such as the `Statement.Constructor` that
 	 * `SqlClient` extends: a parameter of that type takes the service all the same.
@@ -386,8 +380,11 @@ export function auditProgram(root, config, extensions = []) {
 				if (isCapability(target)) addService(target)
 		if (ts.isInterfaceDeclaration(declaration))
 			for (const clause of declaration.heritageClauses ?? [])
+				// TypeScript 7 parses an interface's bases as type references, a class's as expressions.
 				for (const base of clause.types)
-					for (const target of declarationsOf(checker.getTypeAtLocation(base.expression)))
+					for (const target of declarationsOf(
+						checker.getTypeAtLocation(ts.isTypeReferenceNode(base) ? base : base.expression)
+					))
 						if (isCapability(target)) addService(target)
 	}
 	for (const declaration of [...serviceInterfaces]) addService(declaration)
@@ -401,17 +398,17 @@ export function auditProgram(root, config, extensions = []) {
 			if (!ts.isIdentifier(node)) return
 			let symbol = checker.getSymbolAtLocation(node)
 			if (symbol && symbol.flags & ts.SymbolFlags.Alias) symbol = checker.getAliasedSymbol(symbol)
-			const declaration = symbol?.valueDeclaration
+			const declaration = ts.valueDeclarationOf(symbol)
 			if (!declaration || seen.has(declaration) || !ts.isVariableDeclaration(declaration)) return
 			seen.add(declaration)
 			if (!declaration.getSourceFile().isDeclarationFile) return
 			const type = checker.getTypeOfSymbolAtLocation(symbol, node)
 			const serviceType = type.getSymbol()
 			if (
-				serviceType?.getName() !== "Service" ||
-				!serviceType.declarations?.some((service) =>
-					/[\\/]effect[\\/].*Context\.d\.ts$/.test(service.getSourceFile().fileName)
-				)
+				serviceType?.name !== "Service" ||
+				!ts
+					.declarationsOf(serviceType)
+					.some((service) => /[\\/]effect[\\/].*Context\.d\.ts$/.test(service.getSourceFile().fileName))
 			)
 				return
 			const shape = checker.getTypeArguments(type)[1]
@@ -450,8 +447,7 @@ export function auditProgram(root, config, extensions = []) {
 				)
 					continue
 				const specifier = statement.moduleSpecifier.text
-				const target = ts.resolveModuleName(specifier, file, parsed.options, ts.sys).resolvedModule
-					?.resolvedFileName
+				const target = resolvedFile(specifier, file)
 				if (target && sourceByPath.has(path.resolve(target)) && !layout.isSharedKernel(target))
 					report(
 						source,
@@ -470,8 +466,7 @@ export function auditProgram(root, config, extensions = []) {
 					report(source, item.node, "pure-import", "Pure modules cannot load a computed dynamic module path.")
 				continue
 			}
-			const target = ts.resolveModuleName(item.specifier, file, parsed.options, ts.sys).resolvedModule
-				?.resolvedFileName
+			const target = resolvedFile(item.specifier, file)
 			if (target) {
 				const targetSlice = layout.sliceOf(target)
 				const targetRelative = slash(path.relative(root, target))
@@ -617,8 +612,7 @@ export function auditProgram(root, config, extensions = []) {
 			)
 				continue
 			const specifier = statement.moduleSpecifier.text
-			const target = ts.resolveModuleName(specifier, file, parsed.options, ts.sys).resolvedModule
-				?.resolvedFileName
+			const target = resolvedFile(specifier, file)
 			const resolved = target === undefined ? undefined : path.resolve(target)
 			const isModule = resolved !== undefined && sourceByPath.has(resolved) && !isViewModule(resolved)
 			const names = isModule
@@ -659,8 +653,7 @@ export function auditProgram(root, config, extensions = []) {
 				!ts.isStringLiteral(statement.moduleSpecifier)
 			)
 				continue
-			const target = ts.resolveModuleName(statement.moduleSpecifier.text, file, parsed.options, ts.sys)
-				.resolvedModule?.resolvedFileName
+			const target = resolvedFile(statement.moduleSpecifier.text, file)
 			if (target === undefined) continue
 			const resolved = path.resolve(target)
 			const concept = isConcept(resolved)
@@ -711,15 +704,17 @@ export function auditProgram(root, config, extensions = []) {
 				const symbol = checker.getSymbolAtLocation(node)
 				if (
 					!symbol ||
-					symbol.declarations?.some(
-						(declaration) =>
-							declaration.getSourceFile().isDeclarationFile &&
-							/lib\.(dom|webworker)\./.test(declaration.getSourceFile().fileName)
-					)
+					ts
+						.declarationsOf(symbol)
+						.some(
+							(declaration) =>
+								declaration.getSourceFile().isDeclarationFile &&
+								/lib\.(dom|webworker)\./.test(declaration.getSourceFile().fileName)
+						)
 				)
 					reasons.push({ node, message: `browser global ${node.text}` })
 			}
-			if (ts.isParameter(node) && node.type && !isTest(file)) {
+			if (ts.isParameterDeclaration(node) && node.type && !isTest(file)) {
 				const declarations = declarationsOf(checker.getTypeFromTypeNode(node.type))
 				if (declarations.some((declaration) => serviceInterfaces.has(declaration)))
 					report(

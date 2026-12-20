@@ -233,13 +233,7 @@ export function queryDefinitionsIn(source) {
  * - `views` lists the module-level view functions, exported or not.
  */
 function uiModuleIn(file, text) {
-	const source = ts.createSourceFile(
-		file,
-		text,
-		ts.ScriptTarget.Latest,
-		false,
-		file.endsWith("x") ? ts.ScriptKind.TSX : ts.ScriptKind.TS
-	)
+	const source = ts.parse(file, text)
 	const imports = effectUiImports(source)
 	if (
 		imports.namespaces.size === 0 &&
@@ -335,13 +329,7 @@ function uiModuleIn(file, text) {
  * or `Component.provide(...)`, also read through a package entry, as `Ui.Component.make(...)`.
  */
 export function makesComponent(file, text) {
-	const source = ts.createSourceFile(
-		file,
-		text,
-		ts.ScriptTarget.Latest,
-		false,
-		file.endsWith("x") ? ts.ScriptKind.TSX : ts.ScriptKind.TS
-	)
+	const source = ts.parse(file, text)
 	return definesComponent(source, effectUiImports(source))
 }
 

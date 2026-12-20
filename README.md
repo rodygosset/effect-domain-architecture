@@ -57,9 +57,9 @@ Browser workflows live in their own folders. One workflow imports another only t
 
 ## What the app needs
 
-The app already depends on TypeScript 5.9 or newer, Effect 4.0.1 or newer, and Oxlint 1.86.0 or newer. Pin every Effect package to one exact release.
+The app already depends on TypeScript 7.1.2 or newer, Effect 4.0.1 or newer, and Oxlint 1.86.0 or newer. Pin every Effect package to one exact release.
 
-`effect-domain` runs on Node 22.18 or newer. `npx`, `pnpm exec`, and `bunx` all start that same Node program.
+`effect-domain` runs on Node 22.18 or newer. `npx`, `pnpm exec`, and `bunx` all start that same Node program, and `bunx --bun` does too: each command runs in Node, because TypeScript 7's checker is a native process that only Node can talk to synchronously.
 
 ```bash
 npx effect-domain check-program
