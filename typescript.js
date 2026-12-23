@@ -3,8 +3,8 @@ import path from "node:path"
 import { pathToFileURL } from "node:url"
 
 /**
- * The project's own TypeScript 7, so a checker and the flags read from it come from one copy. Falls back to the copy
- * this package can see when the project has none.
+ * The project's own tsrs, the Rust port of TypeScript 7, so a checker and the flags read from it come from one copy.
+ * Falls back to the copy this package can see when the project has none.
  */
 function resolve(specifier) {
 	try {
@@ -14,20 +14,20 @@ function resolve(specifier) {
 	}
 }
 
-const ast = await import(pathToFileURL(resolve("typescript/ast")).href)
-const api = await import(pathToFileURL(resolve("typescript/sync")).href)
+const ast = await import(pathToFileURL(resolve("tsrs/ast")).href)
+const api = await import(pathToFileURL(resolve("tsrs/sync")).href)
 
 let compiler
 
 /**
- * The compiler process every check shares. TypeScript 7 runs as a native process that answers
+ * The compiler process every check shares. tsrs runs as a native process that answers
  * synchronous requests over a pipe, which needs Node: Bun can't read a child's pipe synchronously.
  */
 function compilerProcess() {
 	if (compiler !== undefined) return compiler
 	if (process.versions.bun !== undefined)
 		throw new Error(
-			"The TypeScript 7 checks run under Node. Start them with `effect-domain` or Oxlint, which both use Node."
+			"The tsrs checks run under Node. Start them with `effect-domain` or Oxlint, which both use Node."
 		)
 	compiler = new api.API({ cwd: process.cwd() })
 	return compiler
