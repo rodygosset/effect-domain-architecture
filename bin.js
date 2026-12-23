@@ -31,7 +31,7 @@ if (file === undefined) {
 const target = path.join(import.meta.dirname, file)
 /**
  * The PATH without the folder where `bunx --bun` puts a `node` that is Bun. Each command runs in Node all the same,
- * because TypeScript 7's checker answers synchronous requests only Node can make.
+ * because tsrs's checker answers synchronous requests only Node can make.
  */
 const PATH = (process.env.PATH ?? "")
 	.split(path.delimiter)
