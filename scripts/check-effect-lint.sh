@@ -3,9 +3,12 @@
 set -euo pipefail
 repo_root="$(pwd)"
 cd "$repo_root"
-probe_file="$(mktemp "$repo_root/effect-lint-probe.XXXXXX.ts")"
+# The probe sits in a hidden folder, which no other check scans: a check that listed the probe among the project's files
+# would fail to read it once this script deletes it. It stays inside the project, whose lint rules and packages it needs.
+probe_folder="$(mktemp -d "$repo_root/.effect-lint-probe.XXXXXX")"
+probe_file="$probe_folder/probe.ts"
 probe_output="$(mktemp "${TMPDIR:-/tmp}/effect-lint-probe.XXXXXX")"
-trap 'rm -f "$probe_file" "$probe_output"' EXIT
+trap 'rm -rf "$probe_folder" "$probe_output"' EXIT
 cat > "$probe_file" <<'TS'
 import { Effect, Schema } from "effect"
 Effect.succeed(1)
