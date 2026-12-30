@@ -435,6 +435,8 @@ ordering/               a feature: its services/, its components/, and its pure 
 
 When the features would crowd the root, `frontend.featuresFolder` names one root folder that holds them all, as `features/`. Every folder in it is a feature, as `features/ordering/`, with no list to keep, and the rules below read it as they read a feature at the root.
 
+When features build on each other, as the sheet of an order that shows the stock of its parts, set `frontend.featuresShareComponents` to `true`. A feature may then import the components of another one, so each component stays in the folder of the feature it is about, however many use it. `components/` holds only what is about no feature, such as buttons and labels.
+
 Which folder a module goes in:
 
 - A module only one feature uses goes in that feature's folder. If it draws with `h`, it goes in the feature's `components/`.
@@ -449,7 +451,8 @@ Which folder imports which:
 
 - `domain/` imports packages and other `domain/` modules only.
 - `queries/` imports `domain/`, `routes.ts`, services and the pure modules of features, never a module drawn with `h`.
-- A feature never imports another feature's `components/`, and `components/` never imports a feature's `components/`.
+- A feature never imports another feature's `components/`, unless `frontend.featuresShareComponents` is `true`. Even then, no two files import each other in a circle, which `effect-domain check-circular` checks.
+- `components/` never imports a feature's `components/`.
 - Only `App.ts` imports pages, so a page never imports another page. Pages link to each other through `routes.ts`.
 
 Tests may import what they test, pages included.

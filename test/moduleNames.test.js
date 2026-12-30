@@ -577,6 +577,41 @@ assert.deepEqual(
 	"check-program with a features folder"
 )
 
+// frontend.featuresShareComponents lets a feature import the components of another one. components/ still may not.
+const sharingRoot = write("sharing-features", {
+	"package.json": effectUiPackage,
+	"architecture.config.ts": `export default {
+	sourceRoots: ["src"],
+	frontend: { app: "src", featuresFolder: "features", featuresShareComponents: true },
+}
+`,
+	"src/App.ts": component("App"),
+	"src/routes.ts": `export const AppRoute = { Home: "/" }\n`,
+	"src/features/inventory/components/StockRow.ts": `import type { Html } from "@effect/ui/html"
+
+export const StockRow = <M>(h: Html.H<M>) => h.li
+`,
+	"src/features/catalog/components/ElementSheet.ts": `import type { Html } from "@effect/ui/html"
+import { StockRow } from "../../inventory/components/StockRow"
+
+export const ElementSheet = <M>(h: Html.H<M>) => StockRow(h)
+`,
+	"src/components/Toolbar.ts": `import type { Html } from "@effect/ui/html"
+import { StockRow } from "../features/inventory/components/StockRow"
+
+export const Toolbar = <M>(h: Html.H<M>) => StockRow(h)
+`,
+})
+assert.deepEqual(
+	auditProgram(sharingRoot, await loadConfig(sharingRoot)).map(
+		(finding) => `${finding.file}:${finding.line} ${finding.rule}: ${finding.message}`
+	),
+	[
+		`src/components/Toolbar.ts:2 feature-components-import: components/ holds what several features share, so it never imports a feature's components, as ../features/inventory/components/StockRow. Move that component to components/ too, or let a page put the two together. ${layoutGuide}`,
+	],
+	"check-program with features that share components"
+)
+
 fs.rmSync(projects, { recursive: true, force: true })
 process.stdout.write(
 	"module names passed: a file doesn't repeat its folder's name nor take it whole, modules count their folder to be told apart, a namespace takes its folder only beside another import of its name, and an Effect UI app keeps its layout: its root's allowlist, PascalCase modules drawn with h in the folders that hold them, pages that mirror the URL and make only their page, the import directions, queries in queries/, and features in a features folder.\n"
