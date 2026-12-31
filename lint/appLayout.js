@@ -3,7 +3,8 @@
  * `domain/`, `queries/`, `kit/`, `components/`, `pages/`, `api/` and `test/`, and one folder per feature or context.
  * `frontend.app` in `architecture.config.ts` is the app's root, and `frontend.rootFiles`, `frontend.rootFolders` and
  * `frontend.features` list what it holds. `frontend.featuresFolder`, when set, names a root folder whose every folder is a
- * feature, as `features/catalog`. docs/NAMING.md, Lay out an Effect UI app, states the rules.
+ * feature, as `features/catalog`. `frontend.featuresShareComponents` lets a feature import the components of another one.
+ * docs/NAMING.md, Lay out an Effect UI app, states the rules.
  */
 import ts from "../typescript.js"
 import { wordsOf } from "./effectUi.js"
@@ -20,7 +21,7 @@ export const appLayoutDefaults = {
  * The layout of the Effect UI app `frontend.app` names, or `undefined` when the frontend is no Effect UI app or the
  * config sets no `frontend.app`. Paths are relative to the project root, with `/` between folders.
  *
- * @param {{ app?: string, rootFiles?: ReadonlyArray<string>, rootFolders?: ReadonlyArray<string>, features?: ReadonlyArray<string>, featuresFolder?: string }} frontend
+ * @param {{ app?: string, rootFiles?: ReadonlyArray<string>, rootFolders?: ReadonlyArray<string>, features?: ReadonlyArray<string>, featuresFolder?: string, featuresShareComponents?: boolean }} frontend
  * @param {boolean} isEffectUi
  */
 export function appLayoutOf(frontend, isEffectUi) {
@@ -43,6 +44,8 @@ export function appLayoutOf(frontend, isEffectUi) {
 		rootFolders: [...rootFolders],
 		features: [...features],
 		featuresFolder,
+		/** Whether a feature may import the components of another feature. */
+		featuresShareComponents: frontend.featuresShareComponents === true,
 		inside,
 		/**
 		 * Whether a file of the app's root may sit there: a root file, or a test, as `App.scene.test.ts` or a Story test

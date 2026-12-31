@@ -238,7 +238,8 @@ export function auditProgram(root, config, extensions = []) {
 						: `Only App.ts imports pages, so ${specifier} stays out of this module. Link to a page through routes.ts instead. ${guide}`
 				)
 			if (
-				(from.area === "components" || (from.area === "feature" && to.feature !== from.feature)) &&
+				(from.area === "components" ||
+					(from.area === "feature" && to.feature !== from.feature && !appLayout.featuresShareComponents)) &&
 				to.area === "feature" &&
 				to.segments[1] === "components"
 			)
