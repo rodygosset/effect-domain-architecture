@@ -612,7 +612,93 @@ assert.deepEqual(
 	"check-program with features that share components"
 )
 
+// frontend.slices lays the app out in slices: every root folder that isn't a fixed one is a slice, its name hyphenated, and
+// it holds only services/, queries/ and components/. Each query sits in its slice, domain/ holds one folder per slice,
+// and a page folder is the URL's own. This app reads Effect UI from effect/ui, so the config names the framework.
+const coreComponent = (name) => component(name).replace("@effect/ui/html", "effect/ui/html")
+const slicesRoot = write("slices", {
+	"package.json": "{}",
+	"architecture.config.ts": `export default {
+	sourceRoots: ["src"],
+	frontend: { app: "src", framework: "effect-ui", slices: true, partModules: ["src/components/*Parts.ts"] },
+}
+`,
+	"src/App.ts": coreComponent("App"),
+	"src/routes.ts": `import { Route } from "effect/ui"
+
+export const AppRoute = [Route.make("/stock-moves"), Route.make("/stock-moves/:id")]
+`,
+	"src/domain/stock-moves/moveLimits.ts": helper,
+	"src/domain/orderTotals.ts": helper,
+	"src/stock-moves/queries/GetMove.ts": `import { Query } from "effect/ui"
+import { MoveRow } from "../components/MoveRow"
+
+export class GetMove extends Query.Service<GetMove>()("GetMove", { row: MoveRow }) {}
+`,
+	"src/stock-moves/components/MoveRow.ts": `import type { Html } from "effect/ui/html"
+
+export const MoveRow = <M>(h: Html.H<M>) => h.li
+`,
+	"src/stock-moves/components/ListMoves.ts": `import { Query } from "effect/ui"
+
+export class ListMoves extends Query.Service<ListMoves>()("ListMoves", {}) {}
+`,
+	"src/stock-moves/moveNames.ts": helper,
+	"src/stock-moves/forms/moveForm.ts": helper,
+	"src/stockNotes/services/noteClient.ts": helper,
+	// Slices import each other, and components/ imports them.
+	"src/orders/components/OrderSheet.ts": `import type { Html } from "effect/ui/html"
+import { MoveRow } from "../../stock-moves/components/MoveRow"
+
+export const OrderSheet = <M>(h: Html.H<M>) => MoveRow(h)
+`,
+	"src/components/Toolbar.ts": `import type { Html } from "effect/ui/html"
+import { MoveRow } from "../stock-moves/components/MoveRow"
+
+export const Toolbar = <M>(h: Html.H<M>) => MoveRow(h)
+`,
+	// The parts of one control are read as a namespace, so they keep their short names and their camelCase file.
+	"src/components/dialogParts.ts": `import type { Html } from "effect/ui/html"
+
+export const Title = <M>(h: Html.H<M>) => h.h2
+export const Footer = <M>(h: Html.H<M>) => h.footer
+`,
+	// What only one page uses sits beside it.
+	"src/pages/stock-moves/StockMovePage.ts": `import * as MoveCsv from "./moveCsv"
+import { Html } from "effect/ui/html"
+
+export const StockMovePage = Html.component({ name: "StockMovePage" }).make({ view: (h) => h.div, all: MoveCsv.all })
+`,
+	"src/pages/stock-moves/moveCsv.ts": helper,
+	"src/pages/stock-moves/archive/moveArchive.ts": helper,
+	"src/pages/stockMoves/StockMoveListPage.ts": coreComponent("StockMoveListPage"),
+})
+assert.deepEqual(
+	naming(slicesRoot),
+	[
+		`src/domain/orderTotals.ts: domain/ holds only folders, one per slice. Move the module into the folder of the type it describes, as domain/parts/. ${guide}`,
+		`src/pages/stock-moves/archive/moveArchive.ts: a module in pages/ that is no page sits beside the page that uses it. Move it into that page's folder, or into the slice of the type it is about. ${guide}`,
+		`src/pages/stockMoves/StockMoveListPage.ts: "stockMoves" is a folder of an app laid out in slices, so it takes lowercase words joined with hyphens, as the URL does. ${guide}`,
+		`src/pages/stockMoves/StockMoveListPage.ts: a page sits in the folder its route's path names, one folder per static segment. No route of src/routes.ts names pages/stockMoves/: a param segment gets no folder, as /parts/:id is pages/parts/. ${guide}`,
+		`src/stock-moves/forms/moveForm.ts: a slice holds only services/, queries/, components/. Move what is pure to domain/stock-moves/, and keep any other module beside the file that uses it. ${guide}`,
+		`src/stock-moves/moveNames.ts: a slice holds only services/, queries/, components/. Move what is pure to domain/stock-moves/, and keep any other module beside the file that uses it. ${guide}`,
+		`src/stockNotes/: a slice takes its domain type's name in lowercase words joined with hyphens, as work-orders/. ${guide}`,
+		`src/stockNotes/services/noteClient.ts: "stockNotes" is a folder of an app laid out in slices, so it takes lowercase words joined with hyphens, as the URL does. ${guide}`,
+	].sort(),
+	"check-naming in slices"
+)
+assert.deepEqual(
+	auditProgram(slicesRoot, await loadConfig(slicesRoot))
+		.map((finding) => `${finding.file}:${finding.line} ${finding.rule}: ${finding.message}`)
+		.sort(),
+	[
+		`src/stock-moves/components/ListMoves.ts:3 query-placement: Define each Query in a file of its own, in the queries/ of the slice whose type it returns, as parts/queries/GetPart.ts. ${layoutGuide}`,
+		`src/stock-moves/queries/GetMove.ts:2 query-import: A query imports domain/, routes.ts, services and the pure modules of features, never a module drawn with h, as ../components/MoveRow. Pages and components import queries, not the other way round. ${layoutGuide}`,
+	].sort(),
+	"check-program in slices"
+)
+
 fs.rmSync(projects, { recursive: true, force: true })
 process.stdout.write(
-	"module names passed: a file doesn't repeat its folder's name nor take it whole, modules count their folder to be told apart, a namespace takes its folder only beside another import of its name, and an Effect UI app keeps its layout: its root's allowlist, PascalCase modules drawn with h in the folders that hold them, pages that mirror the URL and make only their page, the import directions, queries in queries/, and features in a features folder.\n"
+	"module names passed: a file doesn't repeat its folder's name nor take it whole, modules count their folder to be told apart, a namespace takes its folder only beside another import of its name, and an Effect UI app keeps its layout: its root's allowlist, PascalCase modules drawn with h in the folders that hold them, pages that mirror the URL and make only their page, the import directions, queries in queries/, features in a features folder, and slices.\n"
 )

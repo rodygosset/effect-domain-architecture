@@ -2,9 +2,11 @@ import fs from "node:fs"
 import path from "node:path"
 import ts from "../typescript.js"
 
-/** A module of Effect UI or of one of its packages, such as `@effect/ui/html` or `@effect/ui-opentui`. */
-export const isEffectUiSource = (source) =>
-	source === "@effect/ui" || source.startsWith("@effect/ui/") || source.startsWith("@effect/ui-")
+/**
+ * A module of Effect UI or of one of its packages, such as `effect/ui/html` or `@effect/ui-opentui`. Effect UI was the
+ * package `@effect/ui` before it moved into `effect`.
+ */
+export const isEffectUiSource = (source) => /^(?:@effect\/ui(?:-[^/]+)?|effect\/ui)(?:\/|$)/.test(source)
 
 /** The last segment of a module path, as `Html` for `@effect/ui/html/Html`. */
 export const lastSegment = (source) => source.split("/").at(-1)
@@ -53,7 +55,8 @@ function dependsOn(file, name) {
 
 /**
  * Whether the project in `root` builds its frontend with Effect UI. `frontend.framework` in `architecture.config.ts`
- * decides when it is set: `"effect-ui"` for yes, any other value for no. Otherwise it is yes when the project's root
+ * decides when it is set: `"effect-ui"` for yes, any other value for no. A project that reads Effect UI from `effect/ui`
+ * sets it, since a dependency on `effect` alone doesn't tell. Otherwise it is yes when the project's root
  * `package.json`, or the nearest `package.json` above `frontend.app`, `frontend.root` or `frontend.pages`, depends on
  * `@effect/ui`.
  */

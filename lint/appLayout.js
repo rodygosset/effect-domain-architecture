@@ -4,7 +4,8 @@
  * `frontend.app` in `architecture.config.ts` is the app's root, and `frontend.rootFiles`, `frontend.rootFolders` and
  * `frontend.features` list what it holds. `frontend.featuresFolder`, when set, names a root folder whose every folder is a
  * feature, as `features/catalog`. `frontend.featuresShareComponents` lets a feature import the components of another one.
- * docs/NAMING.md, Lay out an Effect UI app, states the rules.
+ * `frontend.slices` takes the guide's later layout instead, « Project structure »: a slice per domain type at the root,
+ * which holds only `services/`, `queries/` and `components/`. docs/NAMING.md, Lay out an Effect UI app, states the rules.
  */
 import ts from "../typescript.js"
 import { wordsOf } from "./effectUi.js"
@@ -17,18 +18,29 @@ export const appLayoutDefaults = {
 	features: [],
 }
 
+/** What the root of an Effect UI app laid out in slices holds when `architecture.config.ts` doesn't say. */
+export const sliceLayoutDefaults = {
+	rootFiles: ["App.ts", "routes.ts", "navigation.ts", "entry.*.ts", "styles.css"],
+	rootFolders: ["domain", "components", "kit", "pages", "server", "test"],
+}
+
+/** The folders a slice holds, and nothing beside them. */
+export const sliceFolders = ["services", "queries", "components"]
+
 /**
  * The layout of the Effect UI app `frontend.app` names, or `undefined` when the frontend is no Effect UI app or the
  * config sets no `frontend.app`. Paths are relative to the project root, with `/` between folders.
  *
- * @param {{ app?: string, rootFiles?: ReadonlyArray<string>, rootFolders?: ReadonlyArray<string>, features?: ReadonlyArray<string>, featuresFolder?: string, featuresShareComponents?: boolean }} frontend
+ * @param {{ app?: string, rootFiles?: ReadonlyArray<string>, rootFolders?: ReadonlyArray<string>, features?: ReadonlyArray<string>, featuresFolder?: string, featuresShareComponents?: boolean, slices?: boolean }} frontend
  * @param {boolean} isEffectUi
  */
 export function appLayoutOf(frontend, isEffectUi) {
 	if (!isEffectUi || frontend.app === undefined) return undefined
 	const app = frontend.app.replace(/\/$/, "")
-	const rootFiles = frontend.rootFiles ?? appLayoutDefaults.rootFiles
-	const rootFolders = new Set(frontend.rootFolders ?? appLayoutDefaults.rootFolders)
+	const hasSlices = frontend.slices === true
+	const defaults = hasSlices ? { ...appLayoutDefaults, ...sliceLayoutDefaults } : appLayoutDefaults
+	const rootFiles = frontend.rootFiles ?? defaults.rootFiles
+	const rootFolders = new Set(frontend.rootFolders ?? defaults.rootFolders)
 	const features = new Set(frontend.features ?? appLayoutDefaults.features)
 	const featuresFolder = frontend.featuresFolder
 	const isRootFile = globMatcher(rootFiles)
@@ -46,14 +58,23 @@ export function appLayoutOf(frontend, isEffectUi) {
 		featuresFolder,
 		/** Whether a feature may import the components of another feature. */
 		featuresShareComponents: frontend.featuresShareComponents === true,
+		/** Whether the app is laid out in slices: every root folder that isn't one of `rootFolders` is a slice. */
+		hasSlices,
 		inside,
 		/**
 		 * Whether a file of the app's root may sit there: a root file, or a test, as `App.scene.test.ts` or a Story test
 		 * of a flow that crosses pages.
 		 */
 		isRootFileAllowed: (name) => isRootFile(name) || /\.test\.[cm]?[jt]sx?$/.test(name),
-		/** Whether a folder of the app's root may sit there: one of `rootFolders`, of `features`, or `featuresFolder`. */
-		isRootFolderAllowed: (name) => rootFolders.has(name) || features.has(name) || name === featuresFolder,
+		/**
+		 * Whether a folder of the app's root may sit there: one of `rootFolders`, of `features`, or `featuresFolder`. In
+		 * an app laid out in slices, any other folder is a slice, named in lowercase words joined with hyphens.
+		 */
+		isRootFolderAllowed: (name) =>
+			rootFolders.has(name) ||
+			features.has(name) ||
+			name === featuresFolder ||
+			(hasSlices && hyphenated.test(name)),
 		/**
 		 * Where a file sits in the app: `area` is `"root"` for a file of the app's root, the root folder's name for one of
 		 * `rootFolders`, `"feature"` for a file of a feature's folder, and `"other"` for any other folder. `feature` names
@@ -68,7 +89,8 @@ export function appLayoutOf(frontend, isEffectUi) {
 			if (segments.length === 1) return { area: "root", path, segments }
 			const [top = ""] = segments
 			if (rootFolders.has(top)) return { area: top, path, segments }
-			if (features.has(top)) return { area: "feature", feature: top, featureRoot: top, path, segments }
+			if (hasSlices || features.has(top))
+				return { area: "feature", feature: top, featureRoot: top, path, segments }
 			const [, feature = ""] = segments
 			if (top === featuresFolder && segments.length > 2)
 				return { area: "feature", feature, featureRoot: `${top}/${feature}`, path, segments: segments.slice(1) }
@@ -76,6 +98,9 @@ export function appLayoutOf(frontend, isEffectUi) {
 		},
 	}
 }
+
+/** A folder's name in lowercase words joined with hyphens, as `work-orders`. */
+export const hyphenated = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/
 
 /** Whether a call's expression is `Route.make`, also read through a namespace, as `Ui.Route.make`. */
 const isRouteMake = (expression) =>
@@ -107,20 +132,25 @@ export function routePathsIn(file, text) {
 	return paths
 }
 
+/** A route's static segments, as `["work-orders", "new"]` for `/work-orders/:id/new`. */
+const staticSegmentsOf = (route) =>
+	route.split("/").filter((segment) => segment !== "" && !segment.startsWith(":") && !segment.includes("*"))
+
 /**
  * The folder under `pages/` that a route's path names: its static segments in camelCase, as `workOrders/new` for
  * `/work-orders/new` and `parts` for `/parts/:id`. A param segment and the catch-all `*` get no folder, so `/` and `/*`
- * name `pages/` itself.
+ * name `pages/` itself. In an app laid out in slices, the segments stay as the URL writes them, as `work-orders/new`.
  *
  * @param {string} route
+ * @param {boolean} [hasSlices]
  */
-export const pageFolderOf = (route) =>
-	route
-		.split("/")
-		.filter((segment) => segment !== "" && !segment.startsWith(":") && !segment.includes("*"))
-		.map((segment) =>
-			wordsOf(segment)
-				.map((word, index) => (index === 0 ? word : `${word[0]?.toUpperCase()}${word.slice(1)}`))
-				.join("")
-		)
-		.join("/")
+export const pageFolderOf = (route, hasSlices = false) =>
+	hasSlices
+		? staticSegmentsOf(route).join("/")
+		: staticSegmentsOf(route)
+				.map((segment) =>
+					wordsOf(segment)
+						.map((word, index) => (index === 0 ? word : `${word[0]?.toUpperCase()}${word.slice(1)}`))
+						.join("")
+				)
+				.join("/")

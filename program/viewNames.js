@@ -1,10 +1,10 @@
 import ts from "../typescript.js"
 import { slash } from "./syntax.js"
 
-/** A file of Effect UI, or of a package built on it such as its kit, where the types of nodes and builders live. */
-const isEffectUiFile = (file) => /\/@effect\/ui(?:-[^/]+)?\//.test(slash(file))
+/** A file of Effect UI, in `effect` or in a package of its own, where the types of nodes and builders live. */
+const isEffectUiFile = (file) => /\/(?:@effect\/ui(?:-[^/]+)?|effect\/(?:dist|src)\/ui)\//.test(slash(file))
 
-const isEffectUiModuleName = (name) => /^@effect\/ui(?:-[^/]+)?(?:\/|$)/.test(name)
+const isEffectUiModuleName = (name) => /^(?:@effect\/ui(?:-[^/]+)?|effect\/ui)(?:\/|$)/.test(name)
 
 /** Whether a declaration is Effect UI's: in its package, or in a `declare module "@effect/ui…"` block that types it. */
 function isEffectUiDeclaration(declaration) {

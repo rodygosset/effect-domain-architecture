@@ -12,7 +12,7 @@
 import { NodeRuntime, NodeServices } from "@effect/platform-node"
 import { Effect, FileSystem, Path, Schema } from "effect"
 import { loadConfig } from "../config.js"
-import { appLayoutOf, pageFolderOf, routePathsIn } from "../lint/appLayout.js"
+import { appLayoutOf, hyphenated, pageFolderOf, routePathsIn, sliceFolders } from "../lint/appLayout.js"
 import { isEffectUiProject, uiModuleOf, wordsOf } from "../lint/effectUi.js"
 import { globMatcher, rootOf, scanGlob } from "../lint/glob.js"
 import { fileNameOf, moduleStemOf, qualifiedNameOf, startsWithWords } from "../lint/moduleNames.js"
@@ -22,6 +22,8 @@ const layout = await loadConfig()
 
 const frontend = layout.frontend.root
 const isExempt = globMatcher(layout.naming.exempt)
+/** The modules that hold the parts of one control, which callers read as a namespace. */
+const isPartModule = globMatcher(layout.frontend.partModules)
 /** A workflow folder: every folder from the frontend root down is PascalCase. */
 const workflowFolder =
 	frontend === undefined ? /(?!)/ : new RegExp(`^${frontend.replaceAll(".", "\\.")}(/[A-Z][^/]*)+$`)
@@ -231,6 +233,7 @@ const program = Effect.gen(function* () {
 			if (
 				appLayout?.inside(module) === undefined ||
 				!files.includes(module) ||
+				isPartModule(module) ||
 				/\.test\.[cm]?[jt]sx?$/.test(module)
 			)
 				return undefined
@@ -254,7 +257,9 @@ const program = Effect.gen(function* () {
 
 	for (const file of files) {
 		const inside = file.slice((rootOf(layout.sourceRoots, file) ?? "").length + 1)
-		for (const segment of inside.split("/"))
+		// The folders of an app laid out in slices take hyphens, as the URL does. Its files never do.
+		const isSliced = appLayout?.hasSlices === true && appLayout.inside(file) !== undefined
+		for (const segment of isSliced ? inside.split("/").slice(-1) : inside.split("/"))
 			if (/[-_]/.test(segment.replace(/\.(test\.)?tsx?$/, "")))
 				problems.push(`${file}: "${segment}" uses - or _. Name files and folders in camelCase or PascalCase.`)
 		if (sharedHooks !== undefined && inside.split("/").includes("hooks") && !file.startsWith(`${sharedHooks}/`))
@@ -425,6 +430,32 @@ const program = Effect.gen(function* () {
 			)
 	}
 
+	/**
+	 * What the slices layout refuses of where a file sits: a folder not named in lowercase words joined with hyphens, a
+	 * file directly in `domain/`, and a file of a slice outside its `services/`, `queries/` and `components/`.
+	 */
+	const sliceProblemsOf = (file, area) => {
+		const guide = "See docs/NAMING.md, Lay out an Effect UI app."
+		const folders = area.path.split("/").slice(0, -1)
+		const misnamed = folders.filter((folder) => !hyphenated.test(folder))
+		return [
+			...misnamed.map(
+				(folder) =>
+					`${file}: "${folder}" is a folder of an app laid out in slices, so it takes lowercase words joined with hyphens, as the URL does. ${guide}`
+			),
+			...(area.area === "domain" && area.segments.length === 2
+				? [
+						`${file}: domain/ holds only folders, one per slice. Move the module into the folder of the type it describes, as domain/parts/. ${guide}`,
+					]
+				: []),
+			...(area.area === "feature" && (area.segments.length < 3 || !sliceFolders.includes(area.segments[1]))
+				? [
+						`${file}: a slice holds only ${sliceFolders.map((folder) => `${folder}/`).join(", ")}. Move what is pure to domain/${area.feature}/, and keep any other module beside the file that uses it. ${guide}`,
+					]
+				: []),
+		]
+	}
+
 	// The layout of an Effect UI app, as Effect UI's guide « Organizing an app » lays it out. See docs/NAMING.md, Lay
 	// out an Effect UI app.
 	if (appLayout !== undefined) {
@@ -437,7 +468,9 @@ const program = Effect.gen(function* () {
 				const isFolder = (yield* fs.stat(entry)).type === "Directory"
 				if (isFolder && !appLayout.isRootFolderAllowed(name))
 					problems.push(
-						`${entry}/: the root of an Effect UI app holds only the folders ${appLayout.rootFolders.map((folder) => `${folder}/`).join(", ")} and one folder per feature. List a feature's folder in frontend.features of architecture.config.ts, or move what it holds into those folders. ${guide}`
+						appLayout.hasSlices
+							? `${entry}/: a slice takes its domain type's name in lowercase words joined with hyphens, as work-orders/. ${guide}`
+							: `${entry}/: the root of an Effect UI app holds only the folders ${appLayout.rootFolders.map((folder) => `${folder}/`).join(", ")} and one folder per feature. List a feature's folder in frontend.features of architecture.config.ts, or move what it holds into those folders. ${guide}`
 					)
 				else if (!isFolder && !isExempt(entry) && !appLayout.isRootFileAllowed(name))
 					problems.push(
@@ -449,16 +482,31 @@ const program = Effect.gen(function* () {
 		const pageFolders = new Set(
 			routesFile === undefined
 				? []
-				: routePathsIn(routesFile, yield* fs.readFileString(routesFile)).map(pageFolderOf)
+				: routePathsIn(routesFile, yield* fs.readFileString(routesFile)).map((route) =>
+						pageFolderOf(route, appLayout.hasSlices)
+					)
 		)
 		for (const file of files) {
 			const area = appLayout.areaOf(file)
-			if (area === undefined || /\.test\.[cm]?[jt]sx?$/.test(file) || frameworkFiles.has(file)) continue
+			if (area === undefined) continue
+			if (appLayout.hasSlices) problems.push(...sliceProblemsOf(file, area))
+			if (/\.test\.[cm]?[jt]sx?$/.test(file) || frameworkFiles.has(file)) continue
 			const module = yield* uiModuleIn(file)
 			const base = baseOf(file)
 			const folder = file.slice(0, file.lastIndexOf("/"))
 			if (area.area === "pages") {
 				const pageFolder = area.segments.slice(1, -1).join("/")
+				// In an app laid out in slices, the Commands and plain values only one page uses sit beside it.
+				if (appLayout.hasSlices && module === undefined && !base.endsWith("Page")) {
+					const hasPage = files.some(
+						(other) => other.slice(0, other.lastIndexOf("/")) === folder && baseOf(other).endsWith("Page")
+					)
+					if (!hasPage)
+						problems.push(
+							`${file}: a module in pages/ that is no page sits beside the page that uses it. Move it into that page's folder, or into the slice of the type it is about. ${guide}`
+						)
+					continue
+				}
 				if (!/^[A-Z][A-Za-z0-9]*Page$/.test(base))
 					problems.push(
 						`${file}: pages/ holds one file per route, named for its page component, as PartPage.ts. Move what this module holds into the feature that uses it or into components/, so the page only puts its route's screen together. ${guide}`

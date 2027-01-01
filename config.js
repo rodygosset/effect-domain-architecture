@@ -1,7 +1,7 @@
 import fs from "node:fs"
 import path from "node:path"
 import { pathToFileURL } from "node:url"
-import { appLayoutDefaults } from "./lint/appLayout.js"
+import { appLayoutDefaults, sliceLayoutDefaults } from "./lint/appLayout.js"
 
 /** The file each project keeps at its root. It reads the contexts and the glossary from `domain-model.json`. */
 export const configFile = "architecture.config.ts"
@@ -26,7 +26,7 @@ export const withDefaults = (config) => ({
 	...config,
 	/**
 	 * `frontend.framework` names the UI framework, such as `"effect-ui"`. Leave it out and the lint plugin finds Effect UI
-	 * from a dependency on `@effect/ui`. Set it when that guess is wrong.
+	 * from a dependency on `@effect/ui`. Set it when that guess is wrong, and when the app reads Effect UI from `effect/ui`.
 	 *
 	 * In an Effect UI frontend, a module drawn with `h`, one that makes a component or exports a view function, is
 	 * imported by name. Listing it in `frontend.namespaceModules` has no effect: check-program never reads it as a
@@ -37,9 +37,19 @@ export const withDefaults = (config) => ({
 	 * its root files, as globs, its folders of each kind, and one folder per feature or context, such as `"inventory"`.
 	 * `frontend.featuresFolder`, such as `"features"`, names a root folder whose every folder is a feature instead.
 	 * `frontend.featuresShareComponents: true` lets a feature import the components of another one.
+	 * `frontend.slices: true` lays the app out in slices: every other folder of its root is one, and `features` isn't read.
 	 * docs/NAMING.md, Lay out an Effect UI app, says what goes where.
+	 *
+	 * `frontend.partModules`, as globs, lists the modules drawn with `h` that hold the parts of one control, such as
+	 * `"src/components/*Parts.ts"`. Callers read those through a namespace, as `DialogParts.Title`.
 	 */
-	frontend: { namespaceModules: [], ...appLayoutDefaults, ...config.frontend },
+	frontend: {
+		namespaceModules: [],
+		partModules: [],
+		...appLayoutDefaults,
+		...(config.frontend?.slices === true ? sliceLayoutDefaults : {}),
+		...config.frontend,
+	},
 	naming: {
 		exempt: ["**/*.d.ts"],
 		frameworkFiles: [],

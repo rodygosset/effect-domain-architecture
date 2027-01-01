@@ -14,6 +14,9 @@ const vendored = globMatcher(project.vendored ?? [])
 /** Code the project doesn't own, such as generated files and registry components. No rule of this plugin reads it. */
 export const isVendored = (file) => vendored(file)
 
+/** Whether a file, by its path from the project root, holds the parts of one control, which callers read as a namespace. */
+const isPartModule = globMatcher(project.frontend.partModules)
+
 /** The files other code imports a context, the shared kernel, a page or a folder of the frontend app through. */
 export const entryGlobs = () => [
 	...[...(project.contexts ?? []), ...(project.sharedKernel === undefined ? [] : [project.sharedKernel])].flatMap(
@@ -96,7 +99,8 @@ export function namespaceReexportsAt(file) {
  * `moduleNamesAt` gives them. Callers import its exports by name.
  */
 export function uiModuleAt(file, text) {
-	if (!isEffectUiFrontend || !isOwnFrontendFile(relativePath(file))) return undefined
+	const relative = relativePath(file)
+	if (!isEffectUiFrontend || !isOwnFrontendFile(relative) || isPartModule(relative)) return undefined
 	const module = uiModuleOf(file, text)
 	if (module === undefined) return undefined
 	// A component.ts, as an older layout named the module that makes the component its folder names, reads as that

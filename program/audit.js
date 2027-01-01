@@ -1,7 +1,7 @@
 import path from "node:path"
 import { appLayoutOf } from "../lint/appLayout.js"
 import { isEffectUiProject, queryDefinitionsIn, uiModuleOf } from "../lint/effectUi.js"
-import { rootOf } from "../lint/glob.js"
+import { globMatcher, rootOf } from "../lint/glob.js"
 import { contextEntriesOf, moduleNamesOf, namespaceIn, namespaceNamesOf } from "../lint/moduleNames.js"
 import ts from "../typescript.js"
 import { compileLayout } from "./layout.js"
@@ -105,9 +105,16 @@ export function auditProgram(root, config, extensions = []) {
 	/** The file a specifier names from `file`, or `undefined`. */
 	const resolvedFile = (specifier, file) => resolveModule(specifier, file)?.resolvedFileName
 	const program = ts.createProgram(parsed.fileNames, parsed.options)
-	/** A module whose one export takes the file's name, such as `notifyInvalidArea.ts`. Consumers import that export by name. */
+	/**
+	 * A module whose one export takes the file's name, such as `notifyInvalidArea.ts`, whatever types it exports beside
+	 * it. Consumers import that export by name.
+	 */
 	function isNamedForExport(file) {
-		const exported = program.getSourceFile(file)?.statements.filter(isExported) ?? []
+		const exports = program.getSourceFile(file)?.statements.filter(isExported) ?? []
+		const values = exports.filter(
+			(statement) => !ts.isTypeAliasDeclaration(statement) && !ts.isInterfaceDeclaration(statement)
+		)
+		const exported = values.length === 0 ? exports : values
 		const names = exported.flatMap((statement) =>
 			ts.isVariableStatement(statement)
 				? statement.declarationList.declarations.map((declaration) => name(declaration.name))
@@ -129,7 +136,8 @@ export function auditProgram(root, config, extensions = []) {
 	 * would make it one.
 	 */
 	const effectUi = isEffectUiProject(root, config.frontend ?? {})
-	const isViewModule = (file) => effectUi && uiModuleOf(file) !== undefined
+	const isPartModule = globMatcher(config.frontend?.partModules ?? [])
+	const isViewModule = (file) => effectUi && !isPartModule(layout.relative(file)) && uiModuleOf(file) !== undefined
 	/** The Effect UI app `frontend.app` names, whose layout docs/NAMING.md, Lay out an Effect UI app, states. */
 	const appLayout = appLayoutOf(config.frontend ?? {}, effectUi)
 	/**
@@ -178,6 +186,9 @@ export function auditProgram(root, config, extensions = []) {
 		recorded.add(key)
 		findings.push({ file, line, rule, message })
 	}
+	/** Whether a file of the app holds queries: one of the root's `queries/`, or of a slice's `queries/`. */
+	const isQueryFile = ({ area, segments }) =>
+		area === "queries" || (appLayout.hasSlices && area === "feature" && segments[1] === "queries")
 	/**
 	 * Checks a module of the Effect UI app against its layout: which folder may import which, what a page module makes,
 	 * and where a Query is defined. docs/NAMING.md, Lay out an Effect UI app, states the rules. Type-only imports count:
@@ -217,7 +228,7 @@ export function auditProgram(root, config, extensions = []) {
 					`domain/ holds the Schemas, pure functions and Query tags every feature shares, so it imports packages and other domain modules only, never ${specifier}. ${guide}`
 				)
 			else if (
-				from.area === "queries" &&
+				isQueryFile(from) &&
 				(to.area === "components" ||
 					(to.area === "feature" && to.segments[1] === "components") ||
 					uiModuleOf(target) !== undefined)
@@ -228,7 +239,13 @@ export function auditProgram(root, config, extensions = []) {
 					"query-import",
 					`A query imports domain/, routes.ts, services and the pure modules of features, never a module drawn with h, as ${specifier}. Pages and components import queries, not the other way round. ${guide}`
 				)
-			if (to.area === "pages" && !isApp)
+			// In an app laid out in slices, what only one page uses sits beside it, so a page reads its own folder.
+			const isBesidePage =
+				appLayout.hasSlices &&
+				from.area === "pages" &&
+				path.dirname(from.path) === path.dirname(to.path) &&
+				!/Page\.[cm]?tsx?$/.test(to.path)
+			if (to.area === "pages" && !isApp && !isBesidePage)
 				report(
 					source,
 					node,
@@ -237,7 +254,9 @@ export function auditProgram(root, config, extensions = []) {
 						? `A page never imports another page, as ${specifier}. Move what both use into the feature that owns it or into components/. ${guide}`
 						: `Only App.ts imports pages, so ${specifier} stays out of this module. Link to a page through routes.ts instead. ${guide}`
 				)
+			// Slices import each other, and components/ puts several together, so neither rule holds between them.
 			if (
+				!appLayout.hasSlices &&
 				(from.area === "components" ||
 					(from.area === "feature" && to.feature !== from.feature && !appLayout.featuresShareComponents)) &&
 				to.area === "feature" &&
@@ -281,13 +300,15 @@ export function auditProgram(root, config, extensions = []) {
 					`${name} is a view function this page module declares. A page module makes only its page component, ${page}: move ${name} to the components/ folder of the feature that uses it, or to components/. ${guide}`
 				)
 		}
-		if (from.area !== "queries")
+		if (!isQueryFile(from))
 			for (const node of queryDefinitionsIn(source))
 				report(
 					source,
 					node,
 					"query-placement",
-					`Define each Query in queries/, one module per feature, as queries/${from.area === "feature" ? from.feature : "<feature>"}Queries.ts, wherever it is read: pages, components and server rendering all read queries. ${guide}`
+					appLayout.hasSlices
+						? `Define each Query in a file of its own, in the queries/ of the slice whose type it returns, as parts/queries/GetPart.ts. ${guide}`
+						: `Define each Query in queries/, one module per feature, as queries/${from.area === "feature" ? from.feature : "<feature>"}Queries.ts, wherever it is read: pages, components and server rendering all read queries. ${guide}`
 				)
 	}
 	const plugins = extensions.map((extension) =>
@@ -301,7 +322,12 @@ export function auditProgram(root, config, extensions = []) {
 			layout.isSharedKernel(file))
 	/** A domain concept module: one in a `domain/` folder, or any module of the shared kernel but its entry. */
 	const isConcept = (file) =>
-		isConceptModule(file) || (layout.isSharedKernel(file) && !isTest(file) && !isPackageEntry(file))
+		isConceptModule(file) ||
+		(appLayout?.hasSlices === true &&
+			!isTest(file) &&
+			!isPackageEntry(file) &&
+			appLayout.areaOf(layout.relative(file))?.area === "domain") ||
+		(layout.isSharedKernel(file) && !isTest(file) && !isPackageEntry(file))
 	const graph = new Map()
 	const impure = new Map()
 	/** Lib modules some file imports as a namespace, so their exports are read as `Money.format`. */
