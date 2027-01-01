@@ -489,7 +489,7 @@ orders/components/      what it draws
 - `frontend.pureFolders` lists the other root folders that hold no app code, such as `texts/` for the wording. They import `domain/` and each other only.
 - A page folder keeps the URL's segments, as `pages/stock-moves/` for `/stock-moves/:id`. What only that page uses, such as its Commands, sits beside it if it doesn't draw with `h`.
 
-`check-naming` checks the folders' names, what a slice and `domain/` hold, and the pages. `check-program` checks the imports (`kit-import`, `slice-component-import`, `server-import`, `app-import` and `pure-folder-import`, besides those above), and that each Query has a file of its own in a slice. `check-naming` also fails when `frontend.app` is set and no `package.json` names Effect UI, since every check of the layout would then be skipped.
+`check-naming` checks the folders' names, what a slice and `domain/` hold, and the pages. `check-program` checks the imports (`kit-import`, `slice-component-import`, `server-import`, `app-import` and `pure-folder-import`, besides those above), and that each Query has a file of its own in a slice. `check-naming` also fails when the app imports Effect UI but no `package.json` names it and `frontend.framework` isn't set, since every check of the layout would then be skipped.
 
 ### Add the kind when the noun alone misleads
 

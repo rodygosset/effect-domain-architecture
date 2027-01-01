@@ -95,7 +95,7 @@ const namingFiles = {
 	// A PascalCase file is named for its one export.
 	"src/quality/QualityCycle.ts": `export class QualityCycle {}\n`,
 	// A file named exactly like its folder names what it provides instead.
-	"src/stockNameDialog/stockNameDialog.ts": component("StockNameDialog"),
+	"src/stockNameDialog/stockNameDialog.ts": helper,
 	"src/rows/rows.ts": helper,
 	"src/rows/rows.test.ts": helper,
 	// Two files that differ by folder don't clash. Two that read the same with their folder do.
@@ -809,7 +809,7 @@ const undetectedRoot = write("undetected", {
 assert.deepEqual(
 	naming(undetectedRoot),
 	[
-		`architecture.config.ts: frontend.app is set, but no package.json of the app depends on @effect/ui, so nothing checks its layout. Set frontend.framework to "effect-ui" when the app reads Effect UI from effect/ui. ${guide}`,
+		`architecture.config.ts: src/App.ts imports Effect UI, but no package.json of the app depends on @effect/ui, so nothing checks the app's layout. Set frontend.framework to "effect-ui". ${guide}`,
 	],
 	"check-naming with Effect UI undetected"
 )

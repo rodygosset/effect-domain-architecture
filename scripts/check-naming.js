@@ -456,11 +456,15 @@ const program = Effect.gen(function* () {
 		]
 	}
 
-	// Without this, a project whose Effect UI isn't found would skip every check of its layout and still pass.
+	// Without this, an app whose Effect UI isn't found would skip every check of its layout and still pass.
 	if (layout.frontend.app !== undefined && layout.frontend.framework === undefined && !isEffectUi)
-		problems.push(
-			`architecture.config.ts: frontend.app is set, but no package.json of the app depends on @effect/ui, so nothing checks its layout. Set frontend.framework to "effect-ui" when the app reads Effect UI from effect/ui. See docs/NAMING.md, Lay out an Effect UI app.`
-		)
+		for (const file of files.filter((candidate) => candidate.startsWith(`${layout.frontend.app}/`)))
+			if (/\bfrom "(?:@effect\/ui|effect\/ui)[/"]/.test(yield* fs.readFileString(file))) {
+				problems.push(
+					`architecture.config.ts: ${file} imports Effect UI, but no package.json of the app depends on @effect/ui, so nothing checks the app's layout. Set frontend.framework to "effect-ui". See docs/NAMING.md, Lay out an Effect UI app.`
+				)
+				break
+			}
 
 	// The layout of an Effect UI app, as Effect UI's guide « Organizing an app » lays it out. See docs/NAMING.md, Lay
 	// out an Effect UI app.
