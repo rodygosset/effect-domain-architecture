@@ -463,13 +463,13 @@ Tests may import what they test, pages included.
 
 ### Lay out an Effect UI app in slices
 
-Effect UI's later guide, « Project structure », has one folder per domain type instead of one per feature, called a slice. `frontend.slices: true` in `architecture.config.ts` turns it on, and the rules below replace those of the same folders above:
+Effect UI's later guide, « Project structure », has one folder per domain type instead of one per feature, called a slice. `frontend.slices` in `architecture.config.ts` lists the slices, such as `["orders", "stock-moves"]`, and turns it on. The rules below replace those of the same folders above:
 
 ```txt
 App.ts, routes.ts, navigation.ts, entry.client.ts, entry.server.ts, styles.css
 domain/orders/          the Schemas and pure functions of a slice, and no file directly in domain/
-components/             styled components and views about several slices, or about none
-kit/                    unstyled headless components and browser helpers
+components/             what is about several slices, and what needs the app's texts or domain without being about one
+kit/                    components and browser helpers that know nothing of the app, such as a button or a dialog
 pages/stock-moves/      one file per screen, in folders named as the URL writes them
 server/                 what only the server runs
 test/                   test helpers and fixtures
@@ -478,13 +478,18 @@ orders/queries/         a file per Query that returns its type, as orders/querie
 orders/components/      what it draws
 ```
 
-- Every root folder that isn't one of `frontend.rootFolders` is a slice, with no list to keep. A slice is named for its domain type, in lowercase words joined with hyphens, as every folder of the app is. Files keep camelCase or PascalCase.
+- A root folder is one of `frontend.rootFolders` or a slice the config lists, so a new slice is a choice someone made. `frontend.slices: true` takes any other folder as a slice instead. A slice is named for its domain type, in lowercase words joined with hyphens, as every folder of the app is. Files keep camelCase or PascalCase.
 - A slice holds only `services/`, `queries/` and `components/`. What is pure goes in its folder of `domain/`. A helper sits beside the file it serves.
 - A Query goes in the slice of the type it returns.
-- Slices import each other, components included, and `components/` imports slices. No two files import each other in a circle, which `effect-domain check-circular` checks.
+- The usual direction of imports is `domain/`, then slices, then `components/`, then `pages/`, then `App.ts`. Slices import each other, components included, and `components/` imports slices. No two files import each other in a circle, which `effect-domain check-circular` checks.
+- A slice uses a module of `components/` only when that module uses no slice, directly or through another one. Otherwise, move that module to the slice it is about, or give it what it reads from the slice as a prop.
+- `kit/` imports packages and other `kit/` modules only, no other code of the project. A component that is only styled belongs there: one that needs a text or a domain type takes it as an argument, or goes in `components/`.
+- `server/` imports `domain/`, the root's files but `App.ts`, and the services of slices.
+- Only the root's files import `App.ts`.
+- `frontend.pureFolders` lists the other root folders that hold no app code, such as `texts/` for the wording. They import `domain/` and each other only.
 - A page folder keeps the URL's segments, as `pages/stock-moves/` for `/stock-moves/:id`. What only that page uses, such as its Commands, sits beside it if it doesn't draw with `h`.
 
-`check-naming` checks the folders' names, what a slice and `domain/` hold, and the pages. `check-program` checks the imports and where each Query is, as above.
+`check-naming` checks the folders' names, what a slice and `domain/` hold, and the pages. `check-program` checks the imports (`kit-import`, `slice-component-import`, `server-import`, `app-import` and `pure-folder-import`, besides those above), and that each Query has a file of its own in a slice. `check-naming` also fails when `frontend.app` is set and no `package.json` names Effect UI, since every check of the layout would then be skipped.
 
 ### Add the kind when the noun alone misleads
 

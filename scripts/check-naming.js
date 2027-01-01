@@ -456,6 +456,12 @@ const program = Effect.gen(function* () {
 		]
 	}
 
+	// Without this, a project whose Effect UI isn't found would skip every check of its layout and still pass.
+	if (layout.frontend.app !== undefined && layout.frontend.framework === undefined && !isEffectUi)
+		problems.push(
+			`architecture.config.ts: frontend.app is set, but no package.json of the app depends on @effect/ui, so nothing checks its layout. Set frontend.framework to "effect-ui" when the app reads Effect UI from effect/ui. See docs/NAMING.md, Lay out an Effect UI app.`
+		)
+
 	// The layout of an Effect UI app, as Effect UI's guide « Organizing an app » lays it out. See docs/NAMING.md, Lay
 	// out an Effect UI app.
 	if (appLayout !== undefined) {
@@ -468,9 +474,11 @@ const program = Effect.gen(function* () {
 				const isFolder = (yield* fs.stat(entry)).type === "Directory"
 				if (isFolder && !appLayout.isRootFolderAllowed(name))
 					problems.push(
-						appLayout.hasSlices
-							? `${entry}/: a slice takes its domain type's name in lowercase words joined with hyphens, as work-orders/. ${guide}`
-							: `${entry}/: the root of an Effect UI app holds only the folders ${appLayout.rootFolders.map((folder) => `${folder}/`).join(", ")} and one folder per feature. List a feature's folder in frontend.features of architecture.config.ts, or move what it holds into those folders. ${guide}`
+						appLayout.slices !== undefined && hyphenated.test(name)
+							? `${entry}/: no slice is named ${name}. List it in frontend.slices of architecture.config.ts if it is a domain type of its own, or move what it holds into the slice of the type it is about. ${guide}`
+							: appLayout.hasSlices
+								? `${entry}/: a slice takes its domain type's name in lowercase words joined with hyphens, as work-orders/. ${guide}`
+								: `${entry}/: the root of an Effect UI app holds only the folders ${appLayout.rootFolders.map((folder) => `${folder}/`).join(", ")} and one folder per feature. List a feature's folder in frontend.features of architecture.config.ts, or move what it holds into those folders. ${guide}`
 					)
 				else if (!isFolder && !isExempt(entry) && !appLayout.isRootFileAllowed(name))
 					problems.push(

@@ -5,7 +5,9 @@
  * `frontend.features` list what it holds. `frontend.featuresFolder`, when set, names a root folder whose every folder is a
  * feature, as `features/catalog`. `frontend.featuresShareComponents` lets a feature import the components of another one.
  * `frontend.slices` takes the guide's later layout instead, « Project structure »: a slice per domain type at the root,
- * which holds only `services/`, `queries/` and `components/`. docs/NAMING.md, Lay out an Effect UI app, states the rules.
+ * which holds only `services/`, `queries/` and `components/`. It lists the slices, or is `true` to take any other root
+ * folder as one. `frontend.pureFolders` lists the root folders that import only `domain/` and each other, as `texts/`.
+ * docs/NAMING.md, Lay out an Effect UI app, states the rules.
  */
 import ts from "../typescript.js"
 import { wordsOf } from "./effectUi.js"
@@ -27,17 +29,22 @@ export const sliceLayoutDefaults = {
 /** The folders a slice holds, and nothing beside them. */
 export const sliceFolders = ["services", "queries", "components"]
 
+/** Whether the config lays the app out in slices, listed or not. */
+export const isSlicesLayout = (frontend) => frontend?.slices === true || Array.isArray(frontend?.slices)
+
 /**
  * The layout of the Effect UI app `frontend.app` names, or `undefined` when the frontend is no Effect UI app or the
  * config sets no `frontend.app`. Paths are relative to the project root, with `/` between folders.
  *
- * @param {{ app?: string, rootFiles?: ReadonlyArray<string>, rootFolders?: ReadonlyArray<string>, features?: ReadonlyArray<string>, featuresFolder?: string, featuresShareComponents?: boolean, slices?: boolean }} frontend
+ * @param {{ app?: string, rootFiles?: ReadonlyArray<string>, rootFolders?: ReadonlyArray<string>, features?: ReadonlyArray<string>, featuresFolder?: string, featuresShareComponents?: boolean, slices?: boolean | ReadonlyArray<string>, pureFolders?: ReadonlyArray<string> }} frontend
  * @param {boolean} isEffectUi
  */
 export function appLayoutOf(frontend, isEffectUi) {
 	if (!isEffectUi || frontend.app === undefined) return undefined
 	const app = frontend.app.replace(/\/$/, "")
-	const hasSlices = frontend.slices === true
+	const hasSlices = isSlicesLayout(frontend)
+	/** The slices the config lists, or `undefined` when it takes any hyphenated folder as one. */
+	const slices = Array.isArray(frontend.slices) ? new Set(frontend.slices) : undefined
 	const defaults = hasSlices ? { ...appLayoutDefaults, ...sliceLayoutDefaults } : appLayoutDefaults
 	const rootFiles = frontend.rootFiles ?? defaults.rootFiles
 	const rootFolders = new Set(frontend.rootFolders ?? defaults.rootFolders)
@@ -60,6 +67,10 @@ export function appLayoutOf(frontend, isEffectUi) {
 		featuresShareComponents: frontend.featuresShareComponents === true,
 		/** Whether the app is laid out in slices: every root folder that isn't one of `rootFolders` is a slice. */
 		hasSlices,
+		/** The names of the slices the config lists, or `undefined` when it lists none. */
+		slices: slices === undefined ? undefined : [...slices],
+		/** The root folders that hold no app code, as `domain/` does: they import `domain/` and each other only. */
+		pureFolders: new Set(hasSlices ? (frontend.pureFolders ?? []) : []),
 		inside,
 		/**
 		 * Whether a file of the app's root may sit there: a root file, or a test, as `App.scene.test.ts` or a Story test
@@ -68,13 +79,14 @@ export function appLayoutOf(frontend, isEffectUi) {
 		isRootFileAllowed: (name) => isRootFile(name) || /\.test\.[cm]?[jt]sx?$/.test(name),
 		/**
 		 * Whether a folder of the app's root may sit there: one of `rootFolders`, of `features`, or `featuresFolder`. In
-		 * an app laid out in slices, any other folder is a slice, named in lowercase words joined with hyphens.
+		 * an app laid out in slices, the config lists the slices, or any other folder is one. Either way a slice is named
+		 * in lowercase words joined with hyphens.
 		 */
 		isRootFolderAllowed: (name) =>
 			rootFolders.has(name) ||
 			features.has(name) ||
 			name === featuresFolder ||
-			(hasSlices && hyphenated.test(name)),
+			(hasSlices && hyphenated.test(name) && (slices === undefined || slices.has(name))),
 		/**
 		 * Where a file sits in the app: `area` is `"root"` for a file of the app's root, the root folder's name for one of
 		 * `rootFolders`, `"feature"` for a file of a feature's folder, and `"other"` for any other folder. `feature` names

@@ -1,7 +1,7 @@
 import fs from "node:fs"
 import path from "node:path"
 import { pathToFileURL } from "node:url"
-import { appLayoutDefaults, sliceLayoutDefaults } from "./lint/appLayout.js"
+import { appLayoutDefaults, isSlicesLayout, sliceLayoutDefaults } from "./lint/appLayout.js"
 
 /** The file each project keeps at its root. It reads the contexts and the glossary from `domain-model.json`. */
 export const configFile = "architecture.config.ts"
@@ -37,7 +37,10 @@ export const withDefaults = (config) => ({
 	 * its root files, as globs, its folders of each kind, and one folder per feature or context, such as `"inventory"`.
 	 * `frontend.featuresFolder`, such as `"features"`, names a root folder whose every folder is a feature instead.
 	 * `frontend.featuresShareComponents: true` lets a feature import the components of another one.
-	 * `frontend.slices: true` lays the app out in slices: every other folder of its root is one, and `features` isn't read.
+	 * `frontend.slices` lays the app out in slices, and `features` isn't read. It lists the slices, such as
+	 * `["parts", "work-orders"]`, so `check-naming` refuses any other folder, or is `true` to take every other folder of
+	 * the root as one. `frontend.pureFolders`, such as `["texts"]`, lists the root folders that import `domain/` and each
+	 * other only.
 	 * docs/NAMING.md, Lay out an Effect UI app, says what goes where.
 	 *
 	 * `frontend.partModules`, as globs, lists the modules drawn with `h` that hold the parts of one control, such as
@@ -47,7 +50,7 @@ export const withDefaults = (config) => ({
 		namespaceModules: [],
 		partModules: [],
 		...appLayoutDefaults,
-		...(config.frontend?.slices === true ? sliceLayoutDefaults : {}),
+		...(isSlicesLayout(config.frontend) ? sliceLayoutDefaults : {}),
 		...config.frontend,
 	},
 	naming: {
