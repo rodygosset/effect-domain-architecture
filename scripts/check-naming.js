@@ -432,7 +432,7 @@ const program = Effect.gen(function* () {
 
 	/**
 	 * What the slices layout refuses of where a file sits: a folder not named in lowercase words joined with hyphens, a
-	 * file directly in `domain/`, and a file of a slice outside its `services/`, `queries/` and `components/`.
+	 * file directly in `domain/`, and a file of a slice outside its `services/`, `queries/`, `presentation/` and `components/`.
 	 */
 	const sliceProblemsOf = (file, area) => {
 		const guide = "See docs/NAMING.md, Lay out an Effect UI app."

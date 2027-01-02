@@ -5,7 +5,7 @@
  * `frontend.features` list what it holds. `frontend.featuresFolder`, when set, names a root folder whose every folder is a
  * feature, as `features/catalog`. `frontend.featuresShareComponents` lets a feature import the components of another one.
  * `frontend.slices` takes the guide's later layout instead, « Project structure »: a slice per domain type at the root,
- * which holds only `services/`, `queries/` and `components/`. It lists the slices, or is `true` to take any other root
+ * which holds only `services/`, `queries/`, `presentation/` and `components/`. It lists the slices, or is `true` to take any other root
  * folder as one. `frontend.pureFolders` lists the root folders that import only `domain/` and each other, as `texts/`.
  * docs/NAMING.md, Lay out an Effect UI app, states the rules.
  */
@@ -23,11 +23,11 @@ export const appLayoutDefaults = {
 /** What the root of an Effect UI app laid out in slices holds when `architecture.config.ts` doesn't say. */
 export const sliceLayoutDefaults = {
 	rootFiles: ["App.ts", "routes.ts", "navigation.ts", "entry.*.ts", "styles.css"],
-	rootFolders: ["domain", "components", "kit", "pages", "server", "test"],
+	rootFolders: ["domain", "presentation", "components", "kit", "pages", "server", "test"],
 }
 
 /** The folders a slice holds, and nothing beside them. */
-export const sliceFolders = ["services", "queries", "components"]
+export const sliceFolders = ["services", "queries", "presentation", "components"]
 
 /** Whether the config lays the app out in slices, listed or not. */
 export const isSlicesLayout = (frontend) => frontend?.slices === true || Array.isArray(frontend?.slices)
