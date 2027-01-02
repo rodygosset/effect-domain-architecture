@@ -760,13 +760,37 @@ import * as Casing from "./casing"
 export const Label = <M>(h: Html.H<M>) => h.span.children(OrderTotals.all, Money.all, Casing.all)
 `,
 	"src/kit/casing.ts": helper,
+	"src/kit/Badge.ts": `import type { Html } from "effect/ui/html"
+
+export const Badge = <M>(h: Html.H<M>) => h.span.class("rounded")
+`,
+	"src/kit/Mark.ts": `import type { Html } from "effect/ui/html"
+
+export const Mark = <M>(h: Html.H<M>) => [h.svg.attr("class", "size-4"), h.svg.attrs({ class: "size-4" }), h.svg.attr("role", "img")]
+`,
+	"src/kit/Gap.ts": `import type { Html } from "effect/ui/html"
+
+export const Gap = <M>(h: Html.H<M>) => h.span.attrs({ role: "none" })
+`,
+	"src/components/ui/look.ts": helper,
+	"src/components/ui/Button.ts": `import type { Html } from "effect/ui/html"
+import * as Casing from "../../kit/casing"
+import * as Look from "./look"
+import * as OrderTotals from "../../domain/orders/orderTotals"
+import { Notice } from "../Notice"
+
+export const Button = <M>(h: Html.H<M>) => h.button.class("rounded").children(Casing.all, Look.all, OrderTotals.all, Notice)
+`,
+	"src/components/ui/charts/BarChart.ts": coreComponent("BarChart"),
+	"src/components/ui/charts/LineChart.ts": coreComponent("LineChart"),
 	"src/orders/services/orderClient.ts": helper,
 	"src/presentation/fieldErrors.ts": helper,
 	"src/orders/presentation/orderNotices.ts": `import * as FieldErrors from "../../presentation/fieldErrors"
+import * as Look from "../../components/ui/look"
 import type { OrderRow } from "../components/OrderRow"
 
 export type Row = typeof OrderRow
-export const all = [FieldErrors.all]
+export const all = [FieldErrors.all, Look.all]
 `,
 	"src/orders/presentation/orderForm.ts": `import { Command } from "effect/ui"
 import { OrderRow } from "../components/OrderRow"
@@ -838,8 +862,13 @@ assert.deepEqual(
 	[
 		"src/App.ts:7 route-page",
 		"src/components/form-fields/NumberField.ts:1 component-folder",
+		"src/components/ui/Button.ts:4 styled-import",
+		"src/components/ui/Button.ts:5 styled-import",
+		"src/components/ui/charts/BarChart.ts:1 component-folder",
+		"src/kit/Badge.ts:3 kit-style",
 		"src/kit/Label.ts:2 kit-import",
 		"src/kit/Label.ts:3 kit-import",
+		"src/kit/Mark.ts:3 kit-style",
 		"src/orders/components/order-views/cardTotals.ts:1 component-folder",
 		"src/orders/presentation/OrderTitle.ts:1 presentation-module",
 		"src/orders/presentation/orderForm.ts:2 presentation-import",

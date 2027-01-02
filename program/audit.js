@@ -241,16 +241,23 @@ export function auditProgram(root, config, extensions = []) {
 			}
 		return undefined
 	}
+	/** Whether a file sits in `components/ui/`, which holds the styled components that know nothing of the app. */
+	const isStyled = (place) => place?.area === "components" && place.segments[1] === "ui" && place.segments.length > 2
 	/**
 	 * What an app laid out in slices refuses of an import from `from` to `to`, or `undefined`: the rule and why. The
 	 * usual direction is domain/, then slices, then components/, then pages, then App.ts. `to` is `undefined` for a module
 	 * of the project outside the app.
 	 */
 	const sliceImportProblem = (from, to, target, specifier) => {
+		if (isStyled(from) && !isStyled(to) && to?.area !== "kit")
+			return {
+				rule: "styled-import",
+				message: `components/ui/ holds the styled components that know nothing of the app, so it imports packages, kit/ and other modules of components/ui/ only, never ${specifier}. Take what it needs as an argument, or move the module up to components/.`,
+			}
 		if (from.area === "kit" && to?.area !== "kit")
 			return {
 				rule: "kit-import",
-				message: `kit/ holds what knows nothing of the app, so it imports packages and other kit/ modules only, never ${specifier}. Take what it needs as an argument, or move the module to components/.`,
+				message: `kit/ holds what knows nothing of the app, so it imports packages and other kit/ modules only, never ${specifier}. Take what it needs as an argument, or move the module to components/ui/ when it only needs styled components, or to components/.`,
 			}
 		if (to === undefined) return undefined
 		if (to.area === "root" && /^App\.[cm]?tsx?$/.test(to.path) && from.area !== "root")
@@ -461,15 +468,16 @@ export function auditProgram(root, config, extensions = []) {
 				if (targetSource === undefined || isTest(target)) continue
 				const to = appLayout.areaOf(layout.relative(target))
 				const isOther = path.dirname(path.resolve(target)) !== path.dirname(file)
-				if (isPresentation && isInFolder(to, "components") && !isTypeOnly(node))
+				if (isPresentation && isInFolder(to, "components") && !isStyled(to) && !isTypeOnly(node))
 					report(
 						source,
 						node,
 						"presentation-import",
-						`presentation/ serves components, so it takes types only from a components/, never ${specifier}. ${guide}`
+						`presentation/ serves components, so it takes types only from a components/ other than components/ui/, never ${specifier}. ${guide}`
 					)
 				else if (
 					isInFolder(to, "components") &&
+					!isStyled(to) &&
 					isOther &&
 					/^[a-z]/.test(path.basename(target)) &&
 					!draws(target, targetSource)
@@ -481,6 +489,41 @@ export function auditProgram(root, config, extensions = []) {
 						`${to.path} draws nothing, so it serves only the components beside it. Move it to ${to.area === "feature" ? `${to.featureRoot}/` : ""}presentation/, or to domain/ when it is pure and about the data alone. ${guide}`
 					)
 			}
+		}
+	}
+	/** Whether a call gives an element classes: `.class(…)`, `.attr("class", …)` or `.attrs({ class: … })`. */
+	const setsClass = (node) => {
+		if (!ts.isCallExpression(node) || !ts.isPropertyAccessExpression(node.expression)) return false
+		const method = node.expression.name.text
+		const first = node.arguments[0]
+		if (method === "class") return true
+		if (first === undefined) return false
+		if (method === "attr") return ts.isStringLiteralLikeNode(first) && first.text === "class"
+		return (
+			method === "attrs" &&
+			ts.isObjectLiteralExpression(first) &&
+			first.properties.some((property) => /^["']?class["']?$/.test(property.name?.getText() ?? ""))
+		)
+	}
+	/**
+	 * Checks that `kit/` of an app laid out in slices holds nothing with a look: a module that puts classes on an
+	 * element belongs in `components/ui/`.
+	 */
+	function auditKit() {
+		for (const source of sources) {
+			const file = path.resolve(source.fileName)
+			if (isTest(file) || appLayout.areaOf(layout.relative(file))?.area !== "kit") continue
+			const styled = []
+			each(source, (node) => {
+				if (setsClass(node)) styled.push(node)
+			})
+			if (styled.length === 0) continue
+			report(
+				source,
+				styled[0],
+				"kit-style",
+				`kit/ holds what has no look, and this module sets classes. Move it to components/ui/. See docs/NAMING.md, Lay out an Effect UI app in slices.`
+			)
 		}
 	}
 	/**
@@ -501,6 +544,8 @@ export function auditProgram(root, config, extensions = []) {
 			const from = appLayout.areaOf(layout.relative(file))
 			const isComponents = isInFolder(from, "components")
 			if (!isComponents || path.basename(path.dirname(file)) === "components") continue
+			// components/ui/ itself is flat and sorts by what it knows, not by topic. A folder inside it is checked.
+			if (isStyled(from) && from.segments.length === 3) continue
 			folders.set(path.dirname(file), [...(folders.get(path.dirname(file)) ?? []), source])
 		}
 		const usersOf = new Map()
@@ -527,6 +572,7 @@ export function auditProgram(root, config, extensions = []) {
 	if (appLayout?.hasSlices) {
 		auditComponentFolders()
 		auditPresentation()
+		auditKit()
 	}
 	const plugins = extensions.map((extension) =>
 		extension({ root, config, layout, program, checker, parsed, sources, sourceByPath, report })

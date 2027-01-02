@@ -469,8 +469,9 @@ Effect UI's later guide, « Project structure », has one folder per domain type
 App.ts, routes.ts, navigation.ts, entry.client.ts, entry.server.ts, styles.css
 domain/orders/          the Schemas and pure functions of a slice, and no file directly in domain/
 components/             what is about several slices, and what needs the app's texts or domain without being about one
-presentation/           the same for what is about no slice, such as the errors of a form's fields
-kit/                    components and browser helpers that know nothing of the app, such as a button or a dialog
+components/ui/          styled components that know nothing of the app, such as a button or a dialog
+presentation/           labels, forms and notices about no slice, such as the errors of a form's fields
+kit/                    unstyled components and browser helpers that know nothing of the app
 pages/stock-moves/      one file per screen, in folders named as the URL writes them
 server/                 what only the server runs
 orders/services/        a slice: the services of its type
@@ -481,20 +482,21 @@ orders/components/      what it draws
 
 - A root folder is one of `frontend.rootFolders` or a slice the config lists, so a new slice is a choice someone made. `frontend.slices: true` takes any other folder as a slice instead. A slice is named for its domain type, in lowercase words joined with hyphens, as every folder of the app is. Files keep camelCase or PascalCase.
 - A slice holds only `services/`, `queries/`, `presentation/` and `components/`. What is pure and about the data alone goes in its folder of `domain/`. A helper sits beside the file it serves.
-- `presentation/` is no folder of the guide. `domain/` can't import the texts, the routes or `kit/`, so logic that needs them and serves several screens has nowhere else to go: the labels of a status, the rules and the state of a form, the words of a notice. It draws nothing and defines no Command, and takes only types from a `components/`. A module of a `components/` that draws nothing is used by the components beside it only.
+- `presentation/` is no folder of the guide. `domain/` can't import the texts, the routes or `kit/`, so logic that needs them and serves several screens has nowhere else to go: the labels of a status, the rules and the state of a form, the words of a notice. It draws nothing and defines no Command, and takes only types from a `components/`, `components/ui/` aside. A module of a `components/` that draws nothing is used by the components beside it only.
 - A folder in a `components/` is one component split into several files, as `orders/components/order-sheet/`, or components that share files only they use. Nothing else is grouped: a folder by topic, such as `components/form-fields/`, hides which slice a component is about.
 - Fixtures and helpers that several tests share sit outside the app, as `test/` beside `src/`.
 - A Query goes in the slice of the type it returns.
 - The usual direction of imports is `domain/`, then slices, then `components/`, then `pages/`, then `App.ts`. Slices import each other, components included, and `components/` imports slices. No two files import each other in a circle, which `effect-domain check-circular` checks.
 - A slice uses a module of `components/` or the root's `presentation/` only when that module uses no slice, directly or through another one. Otherwise, move that module to the slice it is about, or give it what it reads from the slice as a prop.
-- `kit/` imports packages and other `kit/` modules only, no other code of the project. A component that is only styled belongs there: one that needs a text or a domain type takes it as an argument, or goes in `components/`.
+- `components/ui/` holds the styled components that are about no slice, such as a button, a dialog or a chart, with the helpers only they need. It imports packages, `kit/` and itself only. One that needs a text or a domain type takes it as an argument, or goes in `components/`. It is flat, and the one folder of `components/` that isn't a component of its own.
+- `kit/` holds what has no look: unstyled components and browser helpers. It sets no class, and imports packages and other `kit/` modules only.
 - `server/` imports `domain/`, the root's files but `App.ts`, and the services of slices.
 - Only the root's files import `App.ts`.
 - Each route's screen is a page in `pages/`, which is what `App.ts` loads, even when the page only draws a list that another screen shares.
 - `frontend.pureFolders` lists the other root folders that hold no app code, such as `texts/` for the wording. They import `domain/` and each other only.
 - A page folder keeps the URL's segments, as `pages/stock-moves/` for `/stock-moves/:id`. What only that page uses, such as its Commands, sits beside it if it doesn't draw with `h`.
 
-`check-naming` checks the folders' names, what a slice and `domain/` hold, and the pages. `check-program` checks the imports (`kit-import`, `slice-component-import`, `server-import`, `app-import` and `pure-folder-import`, besides those above), that `App.ts` loads its screens from `pages/` (`route-page`), that no folder of a `components/` sorts by topic (`component-folder`), what `presentation/` holds (`presentation-module`, `presentation-import`), that logic another folder uses sits outside `components/` (`component-logic`), and that each Query has a file of its own in a slice. `check-naming` also fails when the app imports Effect UI but no `package.json` names it and `frontend.framework` isn't set, since every check of the layout would then be skipped.
+`check-naming` checks the folders' names, what a slice and `domain/` hold, and the pages. `check-program` checks the imports (`kit-import`, `styled-import`, `slice-component-import`, `server-import`, `app-import` and `pure-folder-import`, besides those above), that `App.ts` loads its screens from `pages/` (`route-page`), that no folder of a `components/` sorts by topic (`component-folder`), that `kit/` sets no class (`kit-style`), what `presentation/` holds (`presentation-module`, `presentation-import`), that logic another folder uses sits outside `components/` (`component-logic`), and that each Query has a file of its own in a slice. `check-naming` also fails when the app imports Effect UI but no `package.json` names it and `frontend.framework` isn't set, since every check of the layout would then be skipped.
 
 ### Add the kind when the noun alone misleads
 
