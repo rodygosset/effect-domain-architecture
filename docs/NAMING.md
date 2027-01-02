@@ -256,7 +256,7 @@ Code that imports through the barrel imports by name too. `import { OrderRow } f
 
 ### What lint checks in view code
 
-These rules run only when the project's frontend is Effect UI. That is when a `package.json` of the project or of its frontend depends on `@effect/ui`, or when `frontend.framework` in `architecture.config.ts` is `"effect-ui"`. A view module is a file under `frontend.app`, `frontend.root` or `frontend.pages`, or any file of the project when the config sets none of them.
+These rules run only when the project's frontend is Effect UI. That is when a `package.json` of the project or of its frontend depends on `@effect/ui`, or when `frontend.framework` in `architecture.config.ts` is `"effect-ui"`. Set it in an app that reads Effect UI from `effect/ui`: a dependency on `effect` doesn't say whether the app uses it. A view module is a file under `frontend.app`, `frontend.root` or `frontend.pages`, or any file of the project when the config sets none of them.
 
 | Rule                        | Preset          | What it reports                                                                                                                                                                                                                                                   |
 | --------------------------- | --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -265,6 +265,8 @@ These rules run only when the project's frontend is Effect UI. That is when a `p
 | `view-module-named-imports` | `contexts.json` | `import * as` or `export * as` of a component or view module, `import * as` of a barrel that re-exports one, and an export of one renamed as it is imported or re-exported, directly or through a barrel.                                                         |
 
 A view function the module keeps to itself is camelCase, and check-program checks it (`local-view-names`), as [Name what a module keeps to itself in camelCase](#name-what-a-module-keeps-to-itself-in-camelcase) says. The `init`, `update` and `view` members of the object passed to a component's `make`, and callbacks passed as arguments, keep their names. For a component or view module, and for what a barrel re-exports from one, `prefer-namespace-imports` reports nothing, `no-leaf-reexports` accepts a bare `export *` in an entry, and check-program doesn't read it as a namespace, even when `frontend.namespaceModules` lists it or it sits in a `presentation/` folder.
+
+A module that holds the parts of one control, such as the title, the panel and the footer of a dialog, may be read through a namespace instead, as `DialogParts.Title`. List such modules in `frontend.partModules`, as globs, such as `"src/components/*Parts.ts"`. They stay camelCase, and their exports don't carry the module's name.
 
 `view-module-named-imports` doesn't check a view module read through a barrel that another barrel re-exports as a namespace. After `export * as Views from "../view"` in one barrel, `import { Views } from "../kit"` and `Views.OrderRow` pass. Re-export the barrel with a bare `export *` instead.
 
@@ -458,6 +460,31 @@ Which folder imports which:
 Tests may import what they test, pages included.
 
 `effect-domain check-naming` checks the root's lists, where a module drawn with `h` sits, and the pages' names and folders. `effect-domain check-program` checks the imports (`domain-import`, `query-import`, `feature-components-import`, `page-import`), that a page module makes no component but its page and declares no view function (`page-module`), and that a Query, made with `Query.Service`, `Query.InfiniteService`, `Query.StreamService` or `Query.make`, sits in `queries/` (`query-placement`). The checks read only module-level declarations, so a component made inside a function goes unseen, and so does an import through a barrel that re-exports a page.
+
+### Lay out an Effect UI app in slices
+
+Effect UI's later guide, « Project structure », has one folder per domain type instead of one per feature, called a slice. `frontend.slices: true` in `architecture.config.ts` turns it on, and the rules below replace those of the same folders above:
+
+```txt
+App.ts, routes.ts, navigation.ts, entry.client.ts, entry.server.ts, styles.css
+domain/orders/          the Schemas and pure functions of a slice, and no file directly in domain/
+components/             styled components and views about several slices, or about none
+kit/                    unstyled headless components and browser helpers
+pages/stock-moves/      one file per screen, in folders named as the URL writes them
+server/                 what only the server runs
+test/                   test helpers and fixtures
+orders/services/        a slice: the services of its type
+orders/queries/         a file per Query that returns its type, as orders/queries/GetOrder.ts
+orders/components/      what it draws
+```
+
+- Every root folder that isn't one of `frontend.rootFolders` is a slice, with no list to keep. A slice is named for its domain type, in lowercase words joined with hyphens, as every folder of the app is. Files keep camelCase or PascalCase.
+- A slice holds only `services/`, `queries/` and `components/`. What is pure goes in its folder of `domain/`. A helper sits beside the file it serves.
+- A Query goes in the slice of the type it returns.
+- Slices import each other, components included, and `components/` imports slices. No two files import each other in a circle, which `effect-domain check-circular` checks.
+- A page folder keeps the URL's segments, as `pages/stock-moves/` for `/stock-moves/:id`. What only that page uses, such as its Commands, sits beside it if it doesn't draw with `h`.
+
+`check-naming` checks the folders' names, what a slice and `domain/` hold, and the pages. `check-program` checks the imports and where each Query is, as above.
 
 ### Add the kind when the noun alone misleads
 
