@@ -36,7 +36,7 @@ function naming(root) {
 	return `${result.stdout}${result.stderr}`
 		.split("\n")
 		.flatMap((line) => {
-			const match = line.match(/ERROR \(#\d+\): (src\/.*)$/)
+			const match = line.match(/ERROR \(#\d+\): ((?:src\/|architecture\.config).*)$/)
 			return match === null ? [] : [match[1]]
 		})
 		.sort()
@@ -95,7 +95,7 @@ const namingFiles = {
 	// A PascalCase file is named for its one export.
 	"src/quality/QualityCycle.ts": `export class QualityCycle {}\n`,
 	// A file named exactly like its folder names what it provides instead.
-	"src/stockNameDialog/stockNameDialog.ts": component("StockNameDialog"),
+	"src/stockNameDialog/stockNameDialog.ts": helper,
 	"src/rows/rows.ts": helper,
 	"src/rows/rows.test.ts": helper,
 	// Two files that differ by folder don't clash. Two that read the same with their folder do.
@@ -698,7 +698,123 @@ assert.deepEqual(
 	"check-program in slices"
 )
 
+// A list in frontend.slices names every slice, so any other folder fails. The imports go one way: kit/ and the pure
+// folders know nothing of the app, server/ reads services, and a slice uses only the components that use no slice.
+const boundariesRoot = write("slice-boundaries", {
+	"package.json": "{}",
+	"architecture.config.ts": `export default {
+	sourceRoots: ["src", "shared"],
+	frontend: {
+		app: "src",
+		framework: "effect-ui",
+		slices: ["orders", "stock-moves"],
+		rootFolders: ["domain", "texts", "components", "kit", "pages", "server", "test"],
+		pureFolders: ["texts"],
+	},
+}
+`,
+	"shared/money.ts": helper,
+	"src/App.ts": coreComponent("App"),
+	"src/entry.client.ts": `import { App } from "./App"
+
+export const all = [App]
+`,
+	"src/routes.ts": `import { Route } from "effect/ui"
+
+export const AppRoute = [Route.make("/orders")]
+`,
+	"src/gadgets/services/gadgetClient.ts": helper,
+	"src/domain/orders/orderTotals.ts": helper,
+	"src/texts/orders/orderTexts.ts": `import * as OrderTotals from "../../domain/orders/orderTotals"
+import * as OrderClient from "../../orders/services/orderClient"
+
+export const all = [OrderTotals.all, OrderClient.all]
+`,
+	"src/kit/Label.ts": `import type { Html } from "effect/ui/html"
+import * as OrderTotals from "../domain/orders/orderTotals"
+import * as Money from "../../shared/money"
+import * as Casing from "./casing"
+
+export const Label = <M>(h: Html.H<M>) => h.span.children(OrderTotals.all, Money.all, Casing.all)
+`,
+	"src/kit/casing.ts": helper,
+	"src/orders/services/orderClient.ts": helper,
+	"src/orders/queries/GetOrder.ts": `import { Query } from "effect/ui"
+
+export class GetOrder extends Query.Service<GetOrder>()("GetOrder", {}) {}
+
+export class ListOrders extends Query.Service<ListOrders>()("ListOrders", {}) {}
+`,
+	"src/server/renderPage.ts": `import { AppRoute } from "../routes"
+import * as OrderClient from "../orders/services/orderClient"
+import { GetOrder } from "../orders/queries/GetOrder"
+import { Label } from "../kit/Label"
+
+export const all = [AppRoute, OrderClient.all, GetOrder, Label]
+`,
+	"src/components/OrderPicker.ts": `import type { Html } from "effect/ui/html"
+import { PickerList } from "./PickerList"
+
+export const OrderPicker = <M>(h: Html.H<M>) => PickerList(h)
+`,
+	"src/components/PickerList.ts": `import type { Html } from "effect/ui/html"
+import { GetOrder } from "../orders/queries/GetOrder"
+
+export const PickerList = <M>(h: Html.H<M>) => h.ul.children(GetOrder)
+`,
+	"src/components/Notice.ts": `import type { Html } from "effect/ui/html"
+import * as OrderTexts from "../texts/orders/orderTexts"
+
+export const Notice = <M>(h: Html.H<M>) => h.p.children(OrderTexts.all)
+`,
+	"src/stock-moves/components/MoveSheet.ts": `import type { Html } from "effect/ui/html"
+import { App } from "../../App"
+import { Notice } from "../../components/Notice"
+import { OrderPicker } from "../../components/OrderPicker"
+
+export const MoveSheet = <M>(h: Html.H<M>) => h.div.children(App, Notice(h), OrderPicker(h))
+`,
+})
+assert.deepEqual(
+	naming(boundariesRoot),
+	[
+		`src/gadgets/: no slice is named gadgets. List it in frontend.slices of architecture.config.ts if it is a domain type of its own, or move what it holds into the slice of the type it is about. ${guide}`,
+	],
+	"check-naming with the slices listed"
+)
+assert.deepEqual(
+	auditProgram(boundariesRoot, await loadConfig(boundariesRoot))
+		.map((finding) => `${finding.file}:${finding.line} ${finding.rule}`)
+		.sort(),
+	[
+		"src/kit/Label.ts:2 kit-import",
+		"src/kit/Label.ts:3 kit-import",
+		"src/orders/queries/GetOrder.ts:5 query-placement",
+		"src/server/renderPage.ts:3 server-import",
+		"src/server/renderPage.ts:4 server-import",
+		"src/stock-moves/components/MoveSheet.ts:2 app-import",
+		"src/stock-moves/components/MoveSheet.ts:4 slice-component-import",
+		"src/texts/orders/orderTexts.ts:2 pure-folder-import",
+	],
+	"check-program with the slices listed"
+)
+
+// An app whose Effect UI no package.json names would skip every check above, so check-naming says so.
+const undetectedRoot = write("undetected", {
+	"package.json": "{}",
+	"architecture.config.ts": `export default { sourceRoots: ["src"], frontend: { app: "src" } }
+`,
+	"src/App.ts": coreComponent("App"),
+})
+assert.deepEqual(
+	naming(undetectedRoot),
+	[
+		`architecture.config.ts: src/App.ts imports Effect UI, but no package.json of the app depends on @effect/ui, so nothing checks the app's layout. Set frontend.framework to "effect-ui". ${guide}`,
+	],
+	"check-naming with Effect UI undetected"
+)
+
 fs.rmSync(projects, { recursive: true, force: true })
 process.stdout.write(
-	"module names passed: a file doesn't repeat its folder's name nor take it whole, modules count their folder to be told apart, a namespace takes its folder only beside another import of its name, and an Effect UI app keeps its layout: its root's allowlist, PascalCase modules drawn with h in the folders that hold them, pages that mirror the URL and make only their page, the import directions, queries in queries/, features in a features folder, and slices.\n"
+	"module names passed: a file doesn't repeat its folder's name nor take it whole, modules count their folder to be told apart, a namespace takes its folder only beside another import of its name, and an Effect UI app keeps its layout: its root's allowlist, PascalCase modules drawn with h in the folders that hold them, pages that mirror the URL and make only their page, the import directions, queries in queries/, features in a features folder, and slices, listed or not, with the imports that go one way.\n"
 )

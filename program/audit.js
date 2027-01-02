@@ -189,16 +189,8 @@ export function auditProgram(root, config, extensions = []) {
 	/** Whether a file of the app holds queries: one of the root's `queries/`, or of a slice's `queries/`. */
 	const isQueryFile = ({ area, segments }) =>
 		area === "queries" || (appLayout.hasSlices && area === "feature" && segments[1] === "queries")
-	/**
-	 * Checks a module of the Effect UI app against its layout: which folder may import which, what a page module makes,
-	 * and where a Query is defined. docs/NAMING.md, Lay out an Effect UI app, states the rules. Type-only imports count:
-	 * a type of a page or of another feature's component ties the importer to it all the same.
-	 */
-	function auditAppLayout(source, file) {
-		const from = appLayout.areaOf(layout.relative(file))
-		if (from === undefined || from.area === "test") return
-		const guide = "See docs/NAMING.md, Lay out an Effect UI app."
-		const isApp = from.area === "root" && /^App\.[cm]?tsx?$/.test(from.path)
+	/** What each module of the program imports, exports or loads, by the specifier it writes. */
+	const specifiersIn = (source) => {
 		const specifiers = []
 		each(source, (node) => {
 			if (
@@ -215,10 +207,96 @@ export function auditProgram(root, config, extensions = []) {
 			)
 				specifiers.push({ node, specifier: node.arguments[0].text })
 		})
-		for (const { node, specifier } of specifiers) {
+		return specifiers
+	}
+	/** The modules of the project a module imports, each where it sits in the app. */
+	const appImportsOf = (file) => {
+		const source = sourceByPath.get(path.resolve(file))
+		if (source === undefined) return []
+		return specifiersIn(source).flatMap(({ specifier }) => {
+			const target = resolvedFile(specifier, file)
+			const to = target === undefined ? undefined : appLayout.areaOf(layout.relative(target))
+			return to === undefined ? [] : [{ target, to }]
+		})
+	}
+	/**
+	 * The modules from a module of `components/` to the first slice it reaches through `components/`, by their paths in
+	 * the app, or `undefined` when it reaches none.
+	 */
+	const sliceSteps = new Map()
+	const pathToSlice = (file) => {
+		const key = path.resolve(file)
+		if (!sliceSteps.has(key)) sliceSteps.set(key, findSlice(file))
+		return sliceSteps.get(key)
+	}
+	const findSlice = (file) => {
+		const seen = new Set([path.resolve(file)])
+		const queue = [{ file, steps: [] }]
+		for (const { file: current, steps } of queue)
+			for (const { target, to } of appImportsOf(current)) {
+				if (to.area === "feature") return [...steps, to.path]
+				if (to.area !== "components" || seen.has(path.resolve(target))) continue
+				seen.add(path.resolve(target))
+				queue.push({ file: target, steps: [...steps, to.path] })
+			}
+		return undefined
+	}
+	/**
+	 * What an app laid out in slices refuses of an import from `from` to `to`, or `undefined`: the rule and why. The
+	 * usual direction is domain/, then slices, then components/, then pages, then App.ts. `to` is `undefined` for a module
+	 * of the project outside the app.
+	 */
+	const sliceImportProblem = (from, to, target, specifier) => {
+		if (from.area === "kit" && to?.area !== "kit")
+			return {
+				rule: "kit-import",
+				message: `kit/ holds what knows nothing of the app, so it imports packages and other kit/ modules only, never ${specifier}. Take what it needs as an argument, or move the module to components/.`,
+			}
+		if (to === undefined) return undefined
+		if (to.area === "root" && /^App\.[cm]?tsx?$/.test(to.path) && from.area !== "root")
+			return {
+				rule: "app-import",
+				message: `Only the files at the root import App.ts, so ${specifier} stays out of this module. Move what both use into the module of the type it is about.`,
+			}
+		if (appLayout.pureFolders.has(from.area) && to.area !== "domain" && !appLayout.pureFolders.has(to.area))
+			return {
+				rule: "pure-folder-import",
+				message: `${from.area}/ holds no app code, so it imports packages, domain/ and ${[...appLayout.pureFolders].map((folder) => `${folder}/`).join(", ")} only, never ${specifier}.`,
+			}
+		if (
+			from.area === "server" &&
+			(to.area === "components" || to.area === "kit" || (to.area === "feature" && to.segments[1] !== "services"))
+		)
+			return {
+				rule: "server-import",
+				message: `server/ imports domain/ and the services of slices, never what runs in the browser, as ${specifier}.`,
+			}
+		if (from.area === "feature" && to.area === "components") {
+			const steps = pathToSlice(target)
+			if (steps !== undefined)
+				return {
+					rule: "slice-component-import",
+					message: `A slice uses only the components that use no slice, and ${to.path} reaches ${steps.join(", then ")}. Move ${to.path} to the slice it is about, or give it what it reads from the slice as a prop.`,
+				}
+		}
+		return undefined
+	}
+	/**
+	 * Checks a module of the Effect UI app against its layout: which folder may import which, what a page module makes,
+	 * and where a Query is defined. docs/NAMING.md, Lay out an Effect UI app, states the rules. Type-only imports count:
+	 * a type of a page or of another feature's component ties the importer to it all the same.
+	 */
+	function auditAppLayout(source, file) {
+		const from = appLayout.areaOf(layout.relative(file))
+		if (from === undefined || from.area === "test") return
+		const guide = "See docs/NAMING.md, Lay out an Effect UI app."
+		const isApp = from.area === "root" && /^App\.[cm]?tsx?$/.test(from.path)
+		for (const { node, specifier } of specifiersIn(source)) {
 			const target = resolvedFile(specifier, file)
 			if (target === undefined || !sourceByPath.has(path.resolve(target))) continue
 			const to = appLayout.areaOf(layout.relative(target))
+			const problem = appLayout.hasSlices ? sliceImportProblem(from, to, target, specifier) : undefined
+			if (problem !== undefined) report(source, node, problem.rule, `${problem.message} ${guide}`)
 			if (to === undefined || isTest(target)) continue
 			if (from.area === "domain" && to.area !== "domain")
 				report(
@@ -300,8 +378,9 @@ export function auditProgram(root, config, extensions = []) {
 					`${name} is a view function this page module declares. A page module makes only its page component, ${page}: move ${name} to the components/ folder of the feature that uses it, or to components/. ${guide}`
 				)
 		}
-		if (!isQueryFile(from))
-			for (const node of queryDefinitionsIn(source))
+		// In an app laid out in slices, a query file holds one query, which it is named for.
+		if (!isQueryFile(from) || appLayout.hasSlices)
+			for (const node of queryDefinitionsIn(source).slice(isQueryFile(from) ? 1 : 0))
 				report(
 					source,
 					node,
