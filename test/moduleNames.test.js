@@ -714,7 +714,29 @@ const boundariesRoot = write("slice-boundaries", {
 }
 `,
 	"shared/money.ts": helper,
-	"src/App.ts": coreComponent("App"),
+	"src/App.ts": `${coreComponent("App")}
+export const lazyPages = [
+	() => import("./pages/orders/OrderListPage"),
+	() => import("./orders/components/OrderRow"),
+]
+`,
+	"src/pages/orders/OrderListPage.ts": coreComponent("OrderListPage"),
+	"src/orders/components/OrderRow.ts": coreComponent("OrderRow"),
+	"src/components/date-field/DateField.ts": `import type { Html } from "effect/ui/html"
+import * as FieldDays from "./fieldDays"
+
+export const DateField = <M>(h: Html.H<M>) => h.div.children(FieldDays.all)
+`,
+	"src/components/date-field/fieldDays.ts": helper,
+	"src/components/form-fields/TextField.ts": coreComponent("TextField"),
+	"src/components/form-fields/NumberField.ts": coreComponent("NumberField"),
+	"src/orders/components/order-views/OrderCard.ts": `import type { Html } from "effect/ui/html"
+import * as CardTotals from "./cardTotals"
+
+export const OrderCard = <M>(h: Html.H<M>) => h.div.children(CardTotals.all)
+`,
+	"src/orders/components/order-views/cardTotals.ts": helper,
+	"src/orders/components/order-views/OrderBadge.ts": coreComponent("OrderBadge"),
 	"src/entry.client.ts": `import { App } from "./App"
 
 export const all = [App]
@@ -787,8 +809,11 @@ assert.deepEqual(
 		.map((finding) => `${finding.file}:${finding.line} ${finding.rule}`)
 		.sort(),
 	[
+		"src/App.ts:7 route-page",
+		"src/components/form-fields/NumberField.ts:1 component-folder",
 		"src/kit/Label.ts:2 kit-import",
 		"src/kit/Label.ts:3 kit-import",
+		"src/orders/components/order-views/cardTotals.ts:1 component-folder",
 		"src/orders/queries/GetOrder.ts:5 query-placement",
 		"src/server/renderPage.ts:3 server-import",
 		"src/server/renderPage.ts:4 server-import",

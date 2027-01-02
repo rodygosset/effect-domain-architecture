@@ -298,6 +298,13 @@ export function auditProgram(root, config, extensions = []) {
 			const problem = appLayout.hasSlices ? sliceImportProblem(from, to, target, specifier) : undefined
 			if (problem !== undefined) report(source, node, problem.rule, `${problem.message} ${guide}`)
 			if (to === undefined || isTest(target)) continue
+			if (appLayout.hasSlices && isApp && ts.isCallExpression(node) && to.area !== "pages")
+				report(
+					source,
+					node,
+					"route-page",
+					`App.ts loads the screen of a route from pages/, never from ${to.path}. Give the screen a page of its own in the folder its address names, which draws what it shares with other screens. ${guide}`
+				)
 			if (from.area === "domain" && to.area !== "domain")
 				report(
 					source,
@@ -390,6 +397,49 @@ export function auditProgram(root, config, extensions = []) {
 						: `Define each Query in queries/, one module per feature, as queries/${from.area === "feature" ? from.feature : "<feature>"}Queries.ts, wherever it is read: pages, components and server rendering all read queries. ${guide}`
 				)
 	}
+	/**
+	 * Checks the folders in each `components/` of an app laid out in slices. A folder there is one component split into
+	 * several files, or components that share files only they use, so at least one of its modules is used by its own
+	 * folder alone, and its modules reach each other through their imports. Any other folder sorts by topic.
+	 */
+	function auditComponentFolders() {
+		const folders = new Map()
+		const importsOf = new Map()
+		for (const source of sources) {
+			const file = path.resolve(source.fileName)
+			if (isTest(file)) continue
+			importsOf.set(
+				file,
+				appImportsOf(file).map(({ target }) => path.resolve(target))
+			)
+			const from = appLayout.areaOf(layout.relative(file))
+			const isComponents =
+				from?.area === "components" || (from?.area === "feature" && from.segments[1] === "components")
+			if (!isComponents || path.basename(path.dirname(file)) === "components") continue
+			folders.set(path.dirname(file), [...(folders.get(path.dirname(file)) ?? []), source])
+		}
+		const usersOf = new Map()
+		for (const [file, targets] of importsOf)
+			for (const target of targets) usersOf.set(target, [...(usersOf.get(target) ?? []), file])
+		for (const [folder, members] of folders) {
+			const files = members.map((source) => path.resolve(source.fileName))
+			const isPrivate = (file) =>
+				usersOf.has(file) && usersOf.get(file).every((user) => path.dirname(user) === folder)
+			const reached = new Set([files[0]])
+			for (const file of reached)
+				for (const other of [...importsOf.get(file), ...(usersOf.get(file) ?? [])])
+					if (files.includes(other)) reached.add(other)
+			if (files.some(isPrivate) && reached.size === files.length) continue
+			const first = members.toSorted((one, other) => one.fileName.localeCompare(other.fileName))[0]
+			report(
+				first,
+				first.statements[0] ?? first,
+				"component-folder",
+				`${slash(path.relative(root, folder))}/ sorts components by topic. A folder in components/ is one component split into several files, or components that share files only they use. Move its files up into components/, or to the slice each is about. See docs/NAMING.md, Lay out an Effect UI app in slices.`
+			)
+		}
+	}
+	if (appLayout?.hasSlices) auditComponentFolders()
 	const plugins = extensions.map((extension) =>
 		extension({ root, config, layout, program, checker, parsed, sources, sourceByPath, report })
 	)
