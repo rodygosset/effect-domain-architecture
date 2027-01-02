@@ -613,7 +613,7 @@ assert.deepEqual(
 )
 
 // frontend.slices lays the app out in slices: every root folder that isn't a fixed one is a slice, its name hyphenated, and
-// it holds only services/, queries/ and components/. Each query sits in its slice, domain/ holds one folder per slice,
+// it holds only services/, queries/, presentation/ and components/. Each query sits in its slice, domain/ holds one folder per slice,
 // and a page folder is the URL's own. This app reads Effect UI from effect/ui, so the config names the framework.
 const coreComponent = (name) => component(name).replace("@effect/ui/html", "effect/ui/html")
 const slicesRoot = write("slices", {
@@ -680,8 +680,8 @@ assert.deepEqual(
 		`src/pages/stock-moves/archive/moveArchive.ts: a module in pages/ that is no page sits beside the page that uses it. Move it into that page's folder, or into the slice of the type it is about. ${guide}`,
 		`src/pages/stockMoves/StockMoveListPage.ts: "stockMoves" is a folder of an app laid out in slices, so it takes lowercase words joined with hyphens, as the URL does. ${guide}`,
 		`src/pages/stockMoves/StockMoveListPage.ts: a page sits in the folder its route's path names, one folder per static segment. No route of src/routes.ts names pages/stockMoves/: a param segment gets no folder, as /parts/:id is pages/parts/. ${guide}`,
-		`src/stock-moves/forms/moveForm.ts: a slice holds only services/, queries/, components/. Move what is pure to domain/stock-moves/, and keep any other module beside the file that uses it. ${guide}`,
-		`src/stock-moves/moveNames.ts: a slice holds only services/, queries/, components/. Move what is pure to domain/stock-moves/, and keep any other module beside the file that uses it. ${guide}`,
+		`src/stock-moves/forms/moveForm.ts: a slice holds only services/, queries/, presentation/, components/. Move what is pure to domain/stock-moves/, and keep any other module beside the file that uses it. ${guide}`,
+		`src/stock-moves/moveNames.ts: a slice holds only services/, queries/, presentation/, components/. Move what is pure to domain/stock-moves/, and keep any other module beside the file that uses it. ${guide}`,
 		`src/stockNotes/: a slice takes its domain type's name in lowercase words joined with hyphens, as work-orders/. ${guide}`,
 		`src/stockNotes/services/noteClient.ts: "stockNotes" is a folder of an app laid out in slices, so it takes lowercase words joined with hyphens, as the URL does. ${guide}`,
 	].sort(),
@@ -708,7 +708,7 @@ const boundariesRoot = write("slice-boundaries", {
 		app: "src",
 		framework: "effect-ui",
 		slices: ["orders", "stock-moves"],
-		rootFolders: ["domain", "texts", "components", "kit", "pages", "server", "test"],
+		rootFolders: ["domain", "texts", "presentation", "components", "kit", "pages", "server", "test"],
 		pureFolders: ["texts"],
 	},
 }
@@ -761,6 +761,32 @@ export const Label = <M>(h: Html.H<M>) => h.span.children(OrderTotals.all, Money
 `,
 	"src/kit/casing.ts": helper,
 	"src/orders/services/orderClient.ts": helper,
+	"src/presentation/fieldErrors.ts": helper,
+	"src/orders/presentation/orderNotices.ts": `import * as FieldErrors from "../../presentation/fieldErrors"
+import type { OrderRow } from "../components/OrderRow"
+
+export type Row = typeof OrderRow
+export const all = [FieldErrors.all]
+`,
+	"src/orders/presentation/orderForm.ts": `import { Command } from "effect/ui"
+import { OrderRow } from "../components/OrderRow"
+
+export const SaveOrder = Command.make("SaveOrder", {})
+export const all = [OrderRow]
+`,
+	"src/orders/presentation/OrderTitle.ts": coreComponent("OrderTitle"),
+	"src/orders/components/orderLabels.ts": helper,
+	"src/orders/components/OrderLine.ts": `import type { Html } from "effect/ui/html"
+import * as OrderLabels from "./orderLabels"
+
+export const OrderLine = <M>(h: Html.H<M>) => h.div.children(OrderLabels.all)
+`,
+	"src/stock-moves/components/MoveLine.ts": `import type { Html } from "effect/ui/html"
+import * as OrderLabels from "../../orders/components/orderLabels"
+import * as OrderNotices from "../../orders/presentation/orderNotices"
+
+export const MoveLine = <M>(h: Html.H<M>) => h.div.children(OrderLabels.all, OrderNotices.all)
+`,
 	"src/orders/queries/GetOrder.ts": `import { Query } from "effect/ui"
 
 export class GetOrder extends Query.Service<GetOrder>()("GetOrder", {}) {}
@@ -801,6 +827,7 @@ assert.deepEqual(
 	naming(boundariesRoot),
 	[
 		`src/gadgets/: no slice is named gadgets. List it in frontend.slices of architecture.config.ts if it is a domain type of its own, or move what it holds into the slice of the type it is about. ${guide}`,
+		`src/orders/presentation/OrderTitle.ts: it draws with h, so it lives in src/orders/components/OrderTitle.ts when only orders uses it, components/ when several features or pages use it, or kit/ when it is unstyled and no feature owns it. ${guide}`,
 	],
 	"check-naming with the slices listed"
 )
@@ -814,9 +841,13 @@ assert.deepEqual(
 		"src/kit/Label.ts:2 kit-import",
 		"src/kit/Label.ts:3 kit-import",
 		"src/orders/components/order-views/cardTotals.ts:1 component-folder",
+		"src/orders/presentation/OrderTitle.ts:1 presentation-module",
+		"src/orders/presentation/orderForm.ts:2 presentation-import",
+		"src/orders/presentation/orderForm.ts:4 presentation-module",
 		"src/orders/queries/GetOrder.ts:5 query-placement",
 		"src/server/renderPage.ts:3 server-import",
 		"src/server/renderPage.ts:4 server-import",
+		"src/stock-moves/components/MoveLine.ts:2 component-logic",
 		"src/stock-moves/components/MoveSheet.ts:2 app-import",
 		"src/stock-moves/components/MoveSheet.ts:4 slice-component-import",
 		"src/texts/orders/orderTexts.ts:2 pure-folder-import",

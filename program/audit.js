@@ -220,8 +220,8 @@ export function auditProgram(root, config, extensions = []) {
 		})
 	}
 	/**
-	 * The modules from a module of `components/` to the first slice it reaches through `components/`, by their paths in
-	 * the app, or `undefined` when it reaches none.
+	 * The modules from a module of `components/` or the root's `presentation/` to the first slice it reaches through these
+	 * two, by their paths in the app, or `undefined` when it reaches none.
 	 */
 	const sliceSteps = new Map()
 	const pathToSlice = (file) => {
@@ -235,7 +235,7 @@ export function auditProgram(root, config, extensions = []) {
 		for (const { file: current, steps } of queue)
 			for (const { target, to } of appImportsOf(current)) {
 				if (to.area === "feature") return [...steps, to.path]
-				if (to.area !== "components" || seen.has(path.resolve(target))) continue
+				if ((to.area !== "components" && to.area !== "presentation") || seen.has(path.resolve(target))) continue
 				seen.add(path.resolve(target))
 				queue.push({ file: target, steps: [...steps, to.path] })
 			}
@@ -271,12 +271,12 @@ export function auditProgram(root, config, extensions = []) {
 				rule: "server-import",
 				message: `server/ imports domain/ and the services of slices, never what runs in the browser, as ${specifier}.`,
 			}
-		if (from.area === "feature" && to.area === "components") {
+		if (from.area === "feature" && (to.area === "components" || to.area === "presentation")) {
 			const steps = pathToSlice(target)
 			if (steps !== undefined)
 				return {
 					rule: "slice-component-import",
-					message: `A slice uses only the components that use no slice, and ${to.path} reaches ${steps.join(", then ")}. Move ${to.path} to the slice it is about, or give it what it reads from the slice as a prop.`,
+					message: `A slice uses only what of ${to.area}/ uses no slice, and ${to.path} reaches ${steps.join(", then ")}. Move ${to.path} to the slice it is about, or give it what it reads from the slice as a prop.`,
 				}
 		}
 		return undefined
@@ -397,6 +397,92 @@ export function auditProgram(root, config, extensions = []) {
 						: `Define each Query in queries/, one module per feature, as queries/${from.area === "feature" ? from.feature : "<feature>"}Queries.ts, wherever it is read: pages, components and server rendering all read queries. ${guide}`
 				)
 	}
+	/** Whether a file sits in the root's folder `name`, or in a slice's folder of that name. */
+	const isInFolder = (place, name) =>
+		place?.area === name || (place?.area === "feature" && place.segments[1] === name)
+	/** Whether a module draws: a component, a view, or the parts of one, which read the `h` of Effect UI. */
+	const draws = (file, source) =>
+		uiModuleOf(file) !== undefined ||
+		isPartModule(layout.relative(file)) ||
+		specifiersIn(source).some(({ specifier }) => /^(?:@effect\/ui|effect\/ui)\/html$/.test(specifier))
+	/** Whether an import or a re-export brings types only, so nothing of the module it names runs. */
+	const isTypeOnly = (node) => {
+		if (ts.isCallExpression(node)) return false
+		const text = node.getText()
+		if (/^(?:import|export)\s+type\b(?!\s*,|\s+from\b)/.test(text)) return true
+		const names = /^(?:import|export)\s*\{([^}]*)\}/.exec(text)?.[1]
+		return (
+			names !== undefined &&
+			names
+				.split(",")
+				.map((name) => name.trim())
+				.filter((name) => name !== "")
+				.every((name) => name.startsWith("type "))
+		)
+	}
+	/**
+	 * Checks what an app laid out in slices keeps in `presentation/`, of a slice or of the root: what screens say and
+	 * keep, such as labels, forms and notices, for more than one of them. It draws nothing and defines no Command, and it
+	 * needs nothing that draws, `kit/` aside. A module of a `components/` that draws nothing serves the components beside
+	 * it, so what another folder uses goes there, or to `domain/` when it is pure and only about the data.
+	 */
+	function auditPresentation() {
+		const guide = "See docs/NAMING.md, Lay out an Effect UI app in slices."
+		for (const source of sources) {
+			const file = path.resolve(source.fileName)
+			if (isTest(file)) continue
+			const from = appLayout.areaOf(layout.relative(file))
+			if (from === undefined || from.area === "test") continue
+			const isPresentation = isInFolder(from, "presentation")
+			if (isPresentation) {
+				if (draws(file, source))
+					report(
+						source,
+						source.statements[0] ?? source,
+						"presentation-module",
+						`presentation/ holds what screens say and keep, and draws nothing. Move what draws with h to components/. ${guide}`
+					)
+				each(source, (node) => {
+					if (
+						ts.isPropertyAccessExpression(node) &&
+						/^(?:\w+\.)?Command\.(?:make|Service)$/.test(node.getText())
+					)
+						report(
+							source,
+							node,
+							"presentation-module",
+							`presentation/ runs nothing, so it defines no Command. Put the Command in a file of its own beside the component that runs it. ${guide}`
+						)
+				})
+			}
+			for (const { node, specifier } of specifiersIn(source)) {
+				const target = resolvedFile(specifier, file)
+				const targetSource = target === undefined ? undefined : sourceByPath.get(path.resolve(target))
+				if (targetSource === undefined || isTest(target)) continue
+				const to = appLayout.areaOf(layout.relative(target))
+				const isOther = path.dirname(path.resolve(target)) !== path.dirname(file)
+				if (isPresentation && isInFolder(to, "components") && !isTypeOnly(node))
+					report(
+						source,
+						node,
+						"presentation-import",
+						`presentation/ serves components, so it takes types only from a components/, never ${specifier}. ${guide}`
+					)
+				else if (
+					isInFolder(to, "components") &&
+					isOther &&
+					/^[a-z]/.test(path.basename(target)) &&
+					!draws(target, targetSource)
+				)
+					report(
+						source,
+						node,
+						"component-logic",
+						`${to.path} draws nothing, so it serves only the components beside it. Move it to ${to.area === "feature" ? `${to.featureRoot}/` : ""}presentation/, or to domain/ when it is pure and about the data alone. ${guide}`
+					)
+			}
+		}
+	}
 	/**
 	 * Checks the folders in each `components/` of an app laid out in slices. A folder there is one component split into
 	 * several files, or components that share files only they use, so at least one of its modules is used by its own
@@ -413,8 +499,7 @@ export function auditProgram(root, config, extensions = []) {
 				appImportsOf(file).map(({ target }) => path.resolve(target))
 			)
 			const from = appLayout.areaOf(layout.relative(file))
-			const isComponents =
-				from?.area === "components" || (from?.area === "feature" && from.segments[1] === "components")
+			const isComponents = isInFolder(from, "components")
 			if (!isComponents || path.basename(path.dirname(file)) === "components") continue
 			folders.set(path.dirname(file), [...(folders.get(path.dirname(file)) ?? []), source])
 		}
@@ -439,7 +524,10 @@ export function auditProgram(root, config, extensions = []) {
 			)
 		}
 	}
-	if (appLayout?.hasSlices) auditComponentFolders()
+	if (appLayout?.hasSlices) {
+		auditComponentFolders()
+		auditPresentation()
+	}
 	const plugins = extensions.map((extension) =>
 		extension({ root, config, layout, program, checker, parsed, sources, sourceByPath, report })
 	)
